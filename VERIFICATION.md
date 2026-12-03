@@ -14,7 +14,7 @@
 | Markdown 相对链接、实验目录结构、报告（PDF 存在、图能找到、每条参考文献都被引用且没有未定义的引用）、CS149 两份共享头文件一致、密钥扫描 | `./scripts/check-repo.ps1`（报告部分由 `scripts/check_reports.py` 完成） | 通过，11 份报告 |
 | 文档里引用的关键数字与原始数据一致 | `python scripts/check_claims.py`（对照 `claims.json`） | 20 条全部吻合 |
 | 综述的参考文献 | 按标题查 Crossref 和 arXiv，检查 URL 能否打开；查不到的条目人工核对标题、年份、出处和卷期页码 | 131 篇：69 篇自动匹配，62 篇人工核对，没有发现错误 |
-| CI | [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：Ubuntu + Python 3.12，安装 `requirements.txt`（CPU 版 torch），运行 `check-repo.ps1` 和 `run-all-tests.sh` | 配置就绪。Gitee 不原生运行 GitHub Actions，镜像到 GitHub 后生效 |
+| CI | [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：Ubuntu + Python 3.12，安装 `requirements.txt`（CPU 版 torch），运行 `check-repo.ps1` 和 `run-all-tests.sh` | 2026-12-03 GitHub Actions 通过：check-repo + 17 套测试；CS2680 A5 的 3 个 POSIX 用例在 Linux 上运行 |
 
 ## 每套测试检查了什么
 
@@ -46,7 +46,7 @@ CS2680 的六套测试不在上面的 446 项里，单独跑 `./scripts/run-all-
 | A4 madsServe | 16 | 2 | A3 的 loop 加 A4 设置：25 workers、时钟、三档尝试、发布前清理 |
 | A4 measure | 4 | 0 | Prometheus 解析、trace 统计、summary/plot |
 | A5 madsStack | 16 | 3 | 两种任务模式的 instruction parser、时间上限、done 校验、混合运行、shutdown |
-| **合计** | **79** | **7** | 跳过的 7 个是 POSIX sandbox 用例，需要 Linux Docker host |
+| **合计** | **79** | **7** | Windows 下跳过的 7 个是 POSIX sandbox 用例；Linux CI 上 A5 的 3 个会跑，A3/A4 的 4 个仍需要可写 `/work` |
 
 真实 GPU / Docker 跑分还没做，`harvard-cs2680/VERIFICATION.md` 里列了需要两台机器才能补的项。分线里的并发数、预算和任务数都是课程设计目标，不是本机实测结果。
 

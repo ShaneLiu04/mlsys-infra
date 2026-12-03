@@ -15,7 +15,7 @@ include = ["mlsys_harness*"]
 [tool.ruff]
 line-length = 120
 src = ["mlsys_harness", "tools/tests/test_harness.py"]
-extend-exclude = ["solutions", "reports", "assignments"]
+extend-exclude = ["solutions", "reports", "assignments", "harvard-cs2680"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

@@ -10,6 +10,9 @@
 
 因为拿不到 starter，`solutions/` 里的实验都是按作业要求独立实现的。每个 README 里「对应官方作业」那一节写明了和原作业的差异。
 
+2026-12-03 从 Gitee 导入了 Harvard CS2680 的五个自学项目，放在 `harvard-cs2680/`，作为独立分线，不并入上面的
+18 个模块。课程讲义、题面和 starter archive 没有搬进来，入口见下面的 CS2680 一节。
+
 ## Stanford CS149 Parallel Computing（Fall 2024）
 
 | 材料 | 地址 | 本仓库位置 |
@@ -41,6 +44,21 @@
 | 课程主页 | https://www.cs.cmu.edu/~zhihaoj2/15-849/ | 已核对 |
 | 日程与必读论文 | https://www.cs.cmu.edu/~zhihaoj2/15-849/schedule.html | 已核对（页面为 Spring 2022 日程） |
 | 编程作业 | 无（论文研讨课） | `solutions/cmu15849/` 为论文最小复现 |
+
+## Harvard CS2680 Modern AI Systems（Fall 2026）
+
+| 材料 | 地址 | 本仓库位置 |
+| --- | --- | --- |
+| 课程主页 | https://cs2680.com/ | 已核对 |
+| A1 Mads-Lens | https://cs2680.com/assignments/assignment1 | `harvard-cs2680/assignment1/`（自学实现） |
+| A2 madsLoop | https://cs2680.com/assignments/assignment2 | `harvard-cs2680/assignment2/`（自学实现） |
+| A3 madsOpt | https://cs2680.com/assignments/assignment3 | `harvard-cs2680/assignment3/`（自学实现） |
+| A4 madsServe | https://cs2680.com/assignments/assignment4 | `harvard-cs2680/assignment4/`（自学实现） |
+| A5 madsStack | https://cs2680.com/assignments/assignment5 | `harvard-cs2680/assignment5/`（自学实现） |
+| 课程讲义、题面和 starter archive | 课程页面 | 未镜像；本仓库不再分发 `upstream/` |
+| 官方 assignments 仓库 | 课程私有，按课程权限访问 | 未镜像 |
+
+`harvard-cs2680/` 从 <https://gitee.com/liu-xingyan04/harvard-cs2680> 的 commit `0ea8a33` 导入。课程材料版权归课程作者；本仓库保留的是自学实现、测试和运行说明，五个项目的 README 里写明了和原作业的差异以及还没做的真实跑分。
 
 ## 同步
 

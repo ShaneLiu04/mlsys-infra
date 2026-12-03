@@ -4,9 +4,9 @@
   <img src="assets/mlsys-infra-cover.png" alt="MLSys-Infra：面向面试的机器学习系统" width="100%">
 </p>
 
-我准备 MLSys 面试的时候，把 Stanford CS149 Parallel Computing（Fall 2024）、Stanford CS229S Systems for Machine Learning（Fall 2023）和 CMU 15-849 Machine Learning Systems（Spring 2022）三门课合成了这一条路线。不是按课程分章，而是按系统栈从下往上：硬件与并行、单卡算子、编译与框架、训练系统、推理与服务、效率与集群。这样排的好处是，面试官问「这个数从哪来」时，你能顺着栈往下找到那个 kernel、那条 all-reduce 或者那次显存分配。
+我准备 MLSys 面试的时候，把 Stanford CS149 Parallel Computing（Fall 2024）、Stanford CS229S Systems for Machine Learning（Fall 2023）和 CMU 15-849 Machine Learning Systems（Spring 2022）三门 MLSys 课合成了这一条主线。不是按课程分章，而是按系统栈从下往上：硬件与并行、单卡算子、编译与框架、训练系统、推理与服务、效率与集群。这样排的好处是，面试官问「这个数从哪来」时，你能顺着栈往下找到那个 kernel、那条 all-reduce 或者那次显存分配。主线之外单列了一条 Harvard CS2680 Modern AI Systems（Fall 2026）的 Agent Systems 分线，放在 [harvard-cs2680/](harvard-cs2680/README.md)，不计入下面的模块、实验和报告。
 
-每个实验我先在 4 核 CPU 上写一个能跑、能对拍的版本，把机制弄清楚，再上 RTX 5090、RTX 4080 SUPER 和 RTX 6000D，用 C++ / CUDA / Triton 看结论还成不成立。`solutions/*/artifacts/raw/` 里是原始 CSV 和 JSONL；[claims.json](claims.json) 把正文里 20 条关键数字对回文件，改数时会一起检查。[solutions/](solutions/README.md) 是我自己的实现，不是官方答案；正在修这三门课的同学不要拿它交作业。作者 ShaneLiu04，和三所学校及课程团队没有隶属关系。
+每个实验我先在 4 核 CPU 上写一个能跑、能对拍的版本，把机制弄清楚，再上 RTX 5090、RTX 4080 SUPER 和 RTX 6000D，用 C++ / CUDA / Triton 看结论还成不成立。`solutions/*/artifacts/raw/` 里是原始 CSV 和 JSONL；[claims.json](claims.json) 把正文里 20 条关键数字对回文件，改数时会一起检查。[solutions/](solutions/README.md) 是我自己的实现，不是官方答案；正在修这些课的同学不要拿它交作业。作者 ShaneLiu04，和上述学校及课程团队没有隶属关系。
 
 ## 时间不多的话
 
@@ -155,6 +155,20 @@ GPTQ 在 7B 上第一次跑崩，报 `leading minor of order 18004 is not positi
 
 引用数字之前，先看对应实验 README 的「不能推出的结论」。有些数是 RTX 5090 上测的，有些是用 H100 参数算的模型，混着讲容易被追问穿。
 
+## 另一条线：Harvard CS2680（Agent Systems）
+
+主线之外单列五个项目，不计入上面的 18 个模块、10 个实验和 11 份报告。CS2680 是 Harvard 的 *Modern AI Systems: Agents and System Optimizations*（Fall 2026），五个作业把 coding agent 从 Web UI 一路做到自服务模型和两个 benchmark 的统一 harness。它和 MLSys 的交点在 A4：prefix cache、KV cache、SGLang 的 `/metrics`、并发和调度，正好接上 M15/M16 的工程侧。
+
+| 项目 | 它回答什么 | 离线测试 |
+| --- | --- | ---: |
+| [A1 Mads-Lens](harvard-cs2680/assignment1/README.md) | 怎么从外面看一个 headless coding agent：SSE 轨迹、工具结果、子 agent 树、resume、diff | 10 |
+| [A2 madsLoop](harvard-cs2680/assignment2/README.md) | 一个 SWE-bench Pro 任务的最小 harness：done 校验、工具、prefix-cache 友好上下文 | 17 |
+| [A3 madsOpt](harvard-cs2680/assignment3/README.md) | 5 个并发任务、3 档模型、4 小时、$10 的预算感知 orchestrator | 16 (+2 POSIX) |
+| [A4 madsServe](harvard-cs2680/assignment4/README.md) | 自己服务的 GPU 上同时跑 25 个任务，用 `/metrics` 找瓶颈 | 16 (+2) 和 4 |
+| [A5 madsStack](harvard-cs2680/assignment5/README.md) | 一个 harness 跑 Terminal-Bench 2.0 和 SWE-bench Pro | 16 (+3 POSIX) |
+
+技术判断和踩过的坑在 [docs/blog.md](harvard-cs2680/docs/blog.md)；真实运行需要的 GPU / Docker 两台机器在 [infra/README.md](harvard-cs2680/infra/README.md)。这五个项目是自学实现，不是课程提交；课程讲义、题面和 starter 的版权归课程作者，来源记在 [UPSTREAM.md](UPSTREAM.md)。离线测试 79 个通过、7 个 POSIX 用例跳过；真实 GPU / Docker 跑分还没做，见 [分线 VERIFICATION](harvard-cs2680/VERIFICATION.md)。
+
 ## 面试材料
 
 | 文件 | 内容 | 数量 |
@@ -188,7 +202,18 @@ python notes/check_notes.py
 ./scripts/check-repo.ps1
 ```
 
-本机完整矩阵 430+ 项；14 个 GPU 测试在无 CUDA 时跳过，RTX 5090 上全部跑过。GitHub CI 在 2 核 runner 上设置 `MLSYS_MAX_THREADS=2`，并跳过纯 `spinning` 的 Python 压力用例；完整的 1/3/8 线程矩阵在本机和 GPU 服务器上跑。`check-repo.ps1` 检查 Markdown 链接、实验目录、报告、[claims.json](claims.json) 对原始 JSONL 的数字和密钥。跨卡表和 claims 可以单独重算：
+CS2680 分线可以单独跑（Windows 也可以用 `./scripts/run-all-tests.ps1 -Only cs2680`）：
+
+```bash
+(cd harvard-cs2680/assignment1 && python -m pytest -q tests)
+(cd harvard-cs2680/assignment2 && python -m pytest -q tests)
+(cd harvard-cs2680/assignment3/starter_code && python -m pytest -q tests)
+(cd harvard-cs2680/assignment4/starter_code && python -m pytest -q tests)
+(cd harvard-cs2680/assignment4/measure && python -m pytest -q tests)
+(cd harvard-cs2680/assignment5/starter_code && python -m pytest -q tests)
+```
+
+主线完整矩阵 430+ 项，CS2680 分线另加 79 个离线测试（7 个 POSIX 用例跳过）；14 个 GPU 测试在无 CUDA 时跳过，RTX 5090 上全部跑过。GitHub CI 在 2 核 runner 上设置 `MLSYS_MAX_THREADS=2`，并跳过纯 `spinning` 的 Python 压力用例；完整的 1/3/8 线程矩阵在本机和 GPU 服务器上跑。`check-repo.ps1` 检查 Markdown 链接、实验目录、报告、[claims.json](claims.json) 对原始 JSONL 的数字和密钥。跨卡表和 claims 可以单独重算：
 
 ```bash
 python scripts/compare_hw.py
@@ -208,7 +233,8 @@ python scripts/check_claims.py
 | 十份实验报告和一份综述 | [reports/](reports/) |
 | 三张卡的比值、统一计时、数字回查 | [artifacts/cross_gpu/](artifacts/cross_gpu/comparison.md)、[mlsys_harness/](mlsys_harness/compare.py)、[claims.json](claims.json) |
 | 白板估算计算器、采样参考实现 | [tools/mlsys_calc.py](tools/mlsys_calc.py) |
-| 官方题面和 starter | [assignments/README.md](assignments/README.md)，来源记在 [UPSTREAM.md](UPSTREAM.md) |
+| 官方题面和 starter | [assignments/README.md](assignments/README.md)，来源记在 [UPSTREAM.md](UPSTREAM.md)；CS2680 的题面在 [课程页面](https://cs2680.com/) |
+| Agent 系统分线：CS2680 的五个项目 | [harvard-cs2680/README.md](harvard-cs2680/README.md) |
 | 写作规范、实验 README 模板、提交前检查 | [templates/WRITING.md](templates/WRITING.md)、[CONTRIBUTING.md](CONTRIBUTING.md) |
 | 进度、已知缺失、测试清单 | [PROGRESS.md](PROGRESS.md)、[VERIFICATION.md](VERIFICATION.md) |
 
@@ -224,6 +250,8 @@ vLLM 对照只测了 Qwen2.5-0.5B、单卡、前缀缓存关闭；大模型上 G
 
 还有两件事要提前说清楚：容器不开 GPU 性能计数器，occupancy、bank conflict、DRAM 字节数是理论值或模型推算；多卡 NCCL 带宽没测，单卡上的「流水线」是按依赖串行重放。官方 starter 没镜像，CS229S 的题面也没公开，[solutions/](solutions/README.md) 不是官方作业答案。
 
+CS2680 分线目前只有离线测试（79 passed / 7 skipped），真实 GPU / Docker 跑分还没做；那五个项目里的并发数、预算和任务数都是设计目标，不是实测结果。
+
 ## 许可
 
-官方材料的版权归原作者，来源记在 [UPSTREAM.md](UPSTREAM.md)。笔记、面试材料、工具、脚本和实验代码使用 [MIT License](LICENSE)。欢迎 issue / PR 指出数字、链接或实现错误，提交前跑一遍 `scripts/check-repo.ps1` 和 `scripts/run-all-tests.ps1`；文档风格在 [templates/WRITING.md](templates/WRITING.md)，贡献约定在 [CONTRIBUTING.md](CONTRIBUTING.md)。
+官方材料的版权归原作者，来源记在 [UPSTREAM.md](UPSTREAM.md)。CS2680 分线的课程讲义、题面和 starter 也归课程作者，仓库只保留自学实现和离线测试；来源同样记在 [UPSTREAM.md](UPSTREAM.md)。笔记、面试材料、工具、脚本和实验代码使用 [MIT License](LICENSE)。欢迎 issue / PR 指出数字、链接或实现错误，提交前跑一遍 `scripts/check-repo.ps1` 和 `scripts/run-all-tests.ps1`；文档风格在 [templates/WRITING.md](templates/WRITING.md)，贡献约定在 [CONTRIBUTING.md](CONTRIBUTING.md)。

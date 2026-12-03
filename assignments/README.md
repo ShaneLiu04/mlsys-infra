@@ -15,5 +15,6 @@
 | CS229S | Project 1 | Transformer 训练、联想回忆、MHA 算术强度、depthwise conv kernel | [project1-transformer-kernels](../solutions/cs229s/project1-transformer-kernels/README.md) |
 | CS229S | Project 2 | KV cache 与推测解码 | [project2-kv-speculative](../solutions/cs229s/project2-kv-speculative/README.md) |
 | 15-849 | — | 论文课，无编程作业 | [cmu15849/](../solutions/cmu15849/) 三个论文复现 |
+| CS2680 | A1–A5 | Harvard Modern AI Systems 的五个项目 | [harvard-cs2680/](../harvard-cs2680/README.md) |
 
-2026-10-28 建仓时 github.com 访问不到，所以镜像目前是空的。
+2026-10-28 建仓时 github.com 访问不到，所以镜像目前是空的。CS2680 的题面和 starter 也不镜像，入口以 [课程页面](https://cs2680.com/) 为准；个人实现和离线测试在 [harvard-cs2680/](../harvard-cs2680/README.md)。

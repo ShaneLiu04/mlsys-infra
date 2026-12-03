@@ -1,0 +1,413 @@
+diff --git a/arbiter/corpus/ad_protocol_structure.py b/arbiter/corpus/ad_protocol_structure.py
+new file mode 100644
+index 0000000..9add9e6
+--- /dev/null
++++ b/arbiter/corpus/ad_protocol_structure.py
+@@ -0,0 +1,82 @@
++"""L2 structural protocol requirements: the scenario type a protocol defines (junction, paths, manoeuvre, lane change).
++
++Scalar constraints alone let a straight car-following scenario carry a CCFtap or R157 lane-change id, which would
++also skip the impact, lane-change and synchronisation checks keyed on that structure. Every registry entry
++therefore lists ``structure`` rules over the raw scenario dict; IR defaults (vehicle, cruise) apply when a key is
++absent from a present target actor.
++"""
++
++from typing import Any
++
++from arbiter.core.contracts import Rejection
++
++_SOURCE = "ad_protocol"
++_ABSENT = object()
++
++STRUCTURE_PATHS: dict[str, tuple[str | int, ...]] = {
++    "road.junction": ("road", "junction"),
++    "ego.path": ("ego", "path"),
++    "ego.path.kind": ("ego", "path", "kind"),
++    "ego.lane_change": ("ego", "lane_change"),
++    "target.kind": ("actors", 0, "kind"),
++    "target.maneuver": ("actors", 0, "maneuver"),
++    "target.path": ("actors", 0, "path"),
++    "target.path.kind": ("actors", 0, "path", "kind"),
++}
++_TARGET_DEFAULTS = {"target.kind": "vehicle", "target.maneuver": "cruise"}
++
++
++def _pointer(field: str) -> str:
++    return "/" + "/".join(str(step) for step in STRUCTURE_PATHS[field])
++
++
++def _lookup(scenario: Any, field: str) -> Any:
++    node, path = scenario, STRUCTURE_PATHS[field]
++    for depth, step in enumerate(path):
++        try:
++            node = node[step]
++        except (KeyError, IndexError, TypeError):
++            target_present = depth == len(path) - 1 and isinstance(node, dict)
++            return _TARGET_DEFAULTS.get(field, _ABSENT) if target_present else _ABSENT
++    return node
++
++
++def _reject(code: str, field: str, message: str, suggestion: str, limit: str, measured: Any = None) -> Rejection:
++    return Rejection(code=code, severity="error", source=_SOURCE, message=message, json_path=_pointer(field),
++                     measured=measured, limit=limit, suggestion=suggestion)
++
++
++def _check_present(scenario: Any, rule: dict[str, Any], clause: str) -> list[Rejection]:
++    field, cited = rule["field"], f"{clause} ({rule['clause']})"
++    value = _lookup(scenario, field)
++    present = value is not _ABSENT and value is not None
++    if present == rule["present"]:
++        return []
++    if rule["present"]:
++        return [_reject("AD.protocol.missing_field", field, f"{field} is missing but required by {cited}",
++                        f"Provide {field} as required by {cited}.", "present")]
++    return [_reject("AD.protocol.out_of_range", field, f"{field} must be absent per {cited}",
++                    f"Remove {field}; {cited} does not define it.", "absent", measured="present")]
++
++
++def _check_one_of(scenario: Any, rule: dict[str, Any], clause: str) -> list[Rejection]:
++    field, allowed, cited = rule["field"], rule["one_of"], f"{clause} ({rule['clause']})"
++    limit = allowed[0] if len(allowed) == 1 else "{" + ", ".join(allowed) + "}"
++    value = _lookup(scenario, field)
++    if value is _ABSENT or value is None:
++        return [_reject("AD.protocol.missing_field", field, f"{field} is missing; {cited} requires {limit}",
++                        f"Set {field} to {limit} per {cited}.", limit)]
++    if isinstance(value, str) and value in allowed:
++        return []
++    measured = value if isinstance(value, str) else type(value).__name__
++    return [_reject("AD.protocol.out_of_range", field, f"{field}={measured} violates {cited}; expected {limit}",
++                    f"Set {field} to {limit} per {cited}.", limit, measured=measured)]
++
++
++def structure_rejections(scenario: Any, entry: dict[str, Any]) -> list[Rejection]:
++    clause = entry["clause_ref"]
++    out: list[Rejection] = []
++    for rule in entry.get("structure", ()):
++        check = _check_present if "present" in rule else _check_one_of
++        out.extend(check(scenario, rule, clause))
++    return out
+diff --git a/arbiter/corpus/ad_protocols.py b/arbiter/corpus/ad_protocols.py
+index 758220e..797061d 100644
+--- a/arbiter/corpus/ad_protocols.py
++++ b/arbiter/corpus/ad_protocols.py
+@@ -9,6 +9,7 @@ import math
+ from typing import Any
+ 
+ from arbiter.core.contracts import Rejection
++from arbiter.corpus.ad_protocol_structure import structure_rejections
+ from arbiter.corpus.protocol_registry import REGISTRY
+ 
+ _SOURCE = "ad_protocol"
+@@ -233,4 +234,5 @@ def validate_against_protocol(scenario: dict[str, Any], protocol_id: str, *,
+                           measured=str(protocol_id), limit=", ".join(REGISTRY),
+                           suggestion=f"Use one of: {', '.join(REGISTRY)}.")]
+     clause = entry["clause_ref"]
+-    return [r for rule in entry["constraints"] for r in _check_rule(scenario, rule, clause, grid_policy)]
++    scalar = [r for rule in entry["constraints"] for r in _check_rule(scenario, rule, clause, grid_policy)]
++    return scalar + structure_rejections(scenario, entry)
+diff --git a/arbiter/corpus/protocol_registry.py b/arbiter/corpus/protocol_registry.py
+index b9b5852..21760f2 100644
+--- a/arbiter/corpus/protocol_registry.py
++++ b/arbiter/corpus/protocol_registry.py
+@@ -2,7 +2,8 @@
+ 
+ Each table under ``protocols/`` is checked against ``registry.schema.json`` once at import. A constraint is
+ ``protocol_verified`` only if it is an exact, same-quantity, non-provisional match backed by an obtained
+-source; an entry takes the weakest level of its constraints.
++source; an entry takes the weakest level of its constraints. ``structure`` rules only name the scenario type
++the cited clause defines (no measured quantity), so they are not graded and never raise an entry level.
+ """
+ 
+ import copy
+@@ -73,7 +74,8 @@ def _build_entry(raw: Mapping[str, Any], sources: Mapping[str, Any]) -> dict[str
+     sync = [_grade_constraint(protocol_id, row, sources) for row in raw.get("sync_table", ())]
+     level = min((c["provenance"]["verification_level"] for c in (*constraints, *sync)), key=LEVELS.index)
+     entry = {"protocol_id": protocol_id, "alias_of": None, "clause_ref": raw["clause_ref"],
+-             "verification_level": level, "description": raw["description"], "constraints": constraints}
++             "verification_level": level, "description": raw["description"], "constraints": constraints,
++             "structure": copy.deepcopy(raw.get("structure", []))}
+     return {**entry, "sync_table": sync} if sync else entry
+ 
+ 
+diff --git a/arbiter/corpus/protocols/cncap.json b/arbiter/corpus/protocols/cncap.json
+index d2a064e..ac3f456 100644
+--- a/arbiter/corpus/protocols/cncap.json
++++ b/arbiter/corpus/protocols/cncap.json
+@@ -5,6 +5,13 @@
+       "protocol_id": "cncap_2024/ccrs",
+       "clause_ref": "C-NCAP 2024 Appendix L §L.6.1.10 Table L.7 CCRs",
+       "description": "C-NCAP 2024 car-to-car rear stationary: AEB 20/30/40 km/h, FCW 50/60/70/80 km/h",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§L.6.1.10 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.maneuver", "one_of": ["cruise"], "clause": "§L.6.1.10 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§L.6.1.10 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.path", "present": false, "clause": "§L.6.1.10 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§L.6.1.10 CCRs: VUT straight towards a stationary GVT in its lane"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh"], "points": [[20], [30], [40], [50], [60], [70], [80]],
+          "tol_below": [0], "tol_above": [1.0],
+@@ -23,6 +30,12 @@
+       "protocol_id": "cncap_2027/ccrc",
+       "clause_ref": "C-NCAP 2027 Appendix Q Q.3.6.1.4.1 CCRc",
+       "description": "C-NCAP 2027 rear-end collision with a cut-in target: (VUT, GVT) in {(60, 30), (80, 40)} km/h, 2.5 s cut-in of 2.75 m from the right ending at -50% overlap exactly at contact when the VUT does not react",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "Q.3.6.1.4.1 CCRc: GVT cuts in from the adjacent lane ahead of the VUT"},
++        {"field": "target.maneuver", "one_of": ["cut_in"], "clause": "Q.3.6.1.4.1 CCRc: GVT cuts in from the adjacent lane ahead of the VUT"},
++        {"field": "ego.path", "present": false, "clause": "Q.3.6.1.4.1 CCRc: GVT cuts in from the adjacent lane ahead of the VUT"},
++        {"field": "ego.lane_change", "present": false, "clause": "Q.3.6.1.4.1 CCRc: GVT cuts in from the adjacent lane ahead of the VUT"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh", "target.speed_kmh"], "points": [[60, 30], [80, 40]],
+          "tol_below": [0, 1.0], "tol_above": [1.0, 1.0],
+@@ -48,6 +61,10 @@
+       "protocol_id": "cncap-aeb-c2c-ref",
+       "clause_ref": "C-NCAP 2024 AEB C2C Engineering Reference",
+       "description": "C-NCAP car-to-car envelope",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§L.1.54 car-to-car: the target is a GVT"},
++        {"field": "ego.path", "present": false, "clause": "§L.1.54 car-to-car: the VUT drives straight"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 20, "max": 60, "tol_below": 0, "tol_above": 0,
+          "provenance": {"source_id": "cncap-2024-en-appendixL", "clause": "§L.6.1.10 Table L.7", "pdf_page": 19,
+diff --git a/arbiter/corpus/protocols/euroncap.json b/arbiter/corpus/protocols/euroncap.json
+index c88d697..ed5c2f0 100644
+--- a/arbiter/corpus/protocols/euroncap.json
++++ b/arbiter/corpus/protocols/euroncap.json
+@@ -6,6 +6,13 @@
+       "legacy_ids": ["euroncap-aeb-ccrs"],
+       "clause_ref": "Euro NCAP AEB C2C v4.3.1 §8.2.2.1 CCRs",
+       "description": "Car-to-car rear stationary: VUT 10-80 km/h envelope of the 5 km/h grid",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§8.2.2.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.maneuver", "one_of": ["cruise"], "clause": "§8.2.2.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§8.2.2.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.path", "present": false, "clause": "§8.2.2.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§8.2.2.1 CCRs: VUT straight towards a stationary GVT in its lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 10, "max": 80, "tol_below": 0, "tol_above": 1.0, "grid_step": 5,
+          "provenance": {"source_id": "encap-aeb-c2c-v4.3.1", "clause": "§8.2.2.1 CCRs; one-sided VUT tolerance §8.4.2", "pdf_page": 21,
+@@ -24,6 +31,13 @@
+       "legacy_ids": ["euroncap-aeb-ccrm"],
+       "clause_ref": "Euro NCAP AEB C2C v4.3.1 §8.2.2.2 CCRm",
+       "description": "Car-to-car rear moving at 20 km/h: VUT 30-80 km/h envelope of the 5 km/h grid",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§8.2.2.2 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "target.maneuver", "one_of": ["cruise"], "clause": "§8.2.2.2 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§8.2.2.2 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "target.path", "present": false, "clause": "§8.2.2.2 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§8.2.2.2 CCRm: VUT straight towards a GVT at constant speed in its lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 30, "max": 80, "tol_below": 0, "tol_above": 1.0, "grid_step": 5,
+          "provenance": {"source_id": "encap-aeb-c2c-v4.3.1", "clause": "§8.2.2.2 CCRm; one-sided VUT tolerance §8.4.2", "pdf_page": 22,
+@@ -42,6 +56,13 @@
+       "legacy_ids": ["euroncap-aeb-ccrb"],
+       "clause_ref": "Euro NCAP AEB C2C v4.3.1 §8.2.2.3 CCRb",
+       "description": "Car-to-car rear braking: discrete gap/deceleration grid",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§8.2.2.3 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "target.maneuver", "one_of": ["brake"], "clause": "§8.2.2.3 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§8.2.2.3 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "target.path", "present": false, "clause": "§8.2.2.3 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§8.2.2.3 CCRb: VUT follows a GVT that brakes in its lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 50, "max": 50, "tol_below": 0, "tol_above": 1.0,
+          "provenance": {"source_id": "encap-aeb-c2c-v4.3.1", "clause": "§8.2.2.3 CCRb; one-sided VUT tolerance §8.4.2", "pdf_page": 22,
+@@ -61,6 +82,12 @@
+       "protocol_id": "euroncap_c2c_v4.3.1/ccftap",
+       "clause_ref": "Euro NCAP AEB C2C v4.3.1 §8.2.3 CCFtap",
+       "description": "Car-to-car front turn across path: VUT {10,15,20} x GVT {30,45,60} km/h; impact at 50% of the VUT width",
++      "structure": [
++        {"field": "road.junction", "present": true, "clause": "§8.2.3 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "ego.path.kind", "one_of": ["turn"], "clause": "§8.2.3 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§8.2.3 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "target.path.kind", "one_of": ["oncoming"], "clause": "§8.2.3 CCFtap: VUT turns across the path of an oncoming GVT at a junction"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh", "target.speed_kmh"],
+          "points": [[10, 30], [10, 45], [10, 60], [15, 30], [15, 45], [15, 60], [20, 30], [20, 45], [20, 60]],
+@@ -77,6 +104,12 @@
+       "protocol_id": "euroncap_c2c_v4.3.1/cccscp",
+       "clause_ref": "Euro NCAP AEB C2C v4.3.1 §8.2.4 CCCscp",
+       "description": "Car-to-car straight crossing path: VUT {20..60} x GVT {20..60} km/h (start-from-stop row not modelled); VUT front centre hits the GVT side at 25% of its length",
++      "structure": [
++        {"field": "road.junction", "present": true, "clause": "§8.2.4 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "ego.path", "present": false, "clause": "§8.2.4 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§8.2.4 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "target.path.kind", "one_of": ["straight_crossing"], "clause": "§8.2.4 CCCscp: VUT drives straight, GVT crosses straight from the side road"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 20, "max": 60, "tol_below": 0, "tol_above": 1.0, "grid_step": 10,
+          "provenance": {"source_id": "encap-aeb-c2c-v4.3.1", "clause": "§8.2.4 CCCscp; one-sided VUT tolerance §8.4.2", "pdf_page": 24,
+@@ -96,6 +129,12 @@
+       "legacy_ids": ["euroncap-vru-cpna"],
+       "clause_ref": "Euro NCAP AEB/LSS VRU v4.5.1 §7.2.2 CPNA",
+       "description": "Crossing pedestrian, near side adult; target speed is hypot(speed_kmh, 3.6*lateral_speed_ms); the walker starts 4.00 m from the 50% impact line and accelerates over 1.00 m",
++      "structure": [
++        {"field": "target.kind", "one_of": ["pedestrian"], "clause": "§7.2.2 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "target.maneuver", "one_of": ["cross"], "clause": "§7.2.2 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "ego.path", "present": false, "clause": "§7.2.2 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "target.path", "present": false, "clause": "§7.2.2 CPNA: adult pedestrian crosses the VUT path from the near side"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 10, "max": 60, "tol_below": 0, "tol_above": 1.0,
+          "provenance": {"source_id": "encap-aeb-lss-vru-v4.5.1", "clause": "§7.2.2 CPNA (§7.2 table); one-sided VUT tolerance §7.6.1.2", "pdf_page": 27,
+@@ -121,6 +160,13 @@
+       "protocol_id": "euroncap_frontal_v1.2_2026/ccrs",
+       "clause_ref": "Euro NCAP CA Frontal Collisions v1.2 §3.1.1.1 CCRs",
+       "description": "Car-to-car rear stationary (2026 protocol): VUT 10-80 km/h envelope of the 10 km/h grid",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§3.1.1.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.maneuver", "one_of": ["cruise"], "clause": "§3.1.1.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§3.1.1.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "target.path", "present": false, "clause": "§3.1.1.1 CCRs: VUT straight towards a stationary GVT in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§3.1.1.1 CCRs: VUT straight towards a stationary GVT in its lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 10, "max": 80, "tol_below": 0, "tol_above": 1.0, "grid_step": 10,
+          "provenance": {"source_id": "encap-ca-frontal-v1.2", "clause": "§3.1.1.1 CCRs; tolerance §4.3.2", "pdf_page": 31,
+@@ -138,6 +184,13 @@
+       "protocol_id": "euroncap_frontal_v1.2_2026/ccrm",
+       "clause_ref": "Euro NCAP CA Frontal Collisions v1.2 §3.1.1.1 CCRm",
+       "description": "Car-to-car rear moving (2026 protocol): VUT/GVT speed pairs of the official table",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§3.1.1.1 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "target.maneuver", "one_of": ["cruise"], "clause": "§3.1.1.1 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§3.1.1.1 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "target.path", "present": false, "clause": "§3.1.1.1 CCRm: VUT straight towards a GVT at constant speed in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§3.1.1.1 CCRm: VUT straight towards a GVT at constant speed in its lane"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh", "target.speed_kmh"],
+          "points": [[30, 20], [40, 20], [50, 20], [60, 20], [70, 20], [80, 20],
+@@ -155,6 +208,13 @@
+       "protocol_id": "euroncap_frontal_v1.2_2026/ccrb",
+       "clause_ref": "Euro NCAP CA Frontal Collisions v1.2 §3.1.1.1 CCRb",
+       "description": "Car-to-car rear braking (2026 protocol): VUT = GVT 30-130 km/h, time headway 1.0 s, GVT -4 m/s²",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§3.1.1.1 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "target.maneuver", "one_of": ["brake"], "clause": "§3.1.1.1 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "ego.path", "present": false, "clause": "§3.1.1.1 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "target.path", "present": false, "clause": "§3.1.1.1 CCRb: VUT follows a GVT that brakes in its lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "§3.1.1.1 CCRb: VUT follows a GVT that brakes in its lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 30, "max": 130, "tol_below": 0, "tol_above": 1.0,
+          "provenance": {"source_id": "encap-ca-frontal-v1.2", "clause": "§3.1.1.1 CCRb; tolerance §4.3.2", "pdf_page": 31,
+@@ -217,6 +277,12 @@
+          "provenance": {"source_id": "encap-ca-frontal-v1.2", "clause": "§1.2.1.1 synchronisation table", "pdf_page": 11, "match": "not_found", "same_quantity": true, "provisional": false,
+                         "reason": "no X_GVT value is listed for the 80 km/h GVT column"}}
+       ],
++      "structure": [
++        {"field": "road.junction", "present": true, "clause": "§3.1.2.1 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "ego.path.kind", "one_of": ["turn"], "clause": "§3.1.2.1 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§3.1.2.1 CCFtap: VUT turns across the path of an oncoming GVT at a junction"},
++        {"field": "target.path.kind", "one_of": ["oncoming"], "clause": "§3.1.2.1 CCFtap: VUT turns across the path of an oncoming GVT at a junction"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh", "target.speed_kmh"],
+          "points": [[10, 30], [10, 45], [10, 60], [10, 80], [15, 30], [15, 45], [15, 60], [15, 80],
+@@ -234,6 +300,12 @@
+       "protocol_id": "euroncap_frontal_v1.2_2026/cccscp",
+       "clause_ref": "Euro NCAP CA Frontal Collisions v1.2 §3.1.3.1 CCCscp",
+       "description": "Car-to-car crossing straight crossing path (2026 protocol): VUT x GVT 20-80 km/h without the N/A cells",
++      "structure": [
++        {"field": "road.junction", "present": true, "clause": "§3.1.3.1 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "ego.path", "present": false, "clause": "§3.1.3.1 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "§3.1.3.1 CCCscp: VUT drives straight, GVT crosses straight from the side road"},
++        {"field": "target.path.kind", "one_of": ["straight_crossing"], "clause": "§3.1.3.1 CCCscp: VUT drives straight, GVT crosses straight from the side road"}
++      ],
+       "constraints": [
+         {"kind": "discrete", "fields": ["ego.speed_kmh", "target.speed_kmh"],
+          "points": [[20, 20], [20, 30], [20, 40], [20, 50], [20, 60], [20, 70], [20, 80],
+@@ -255,6 +327,12 @@
+       "protocol_id": "euroncap_frontal_v1.2_2026/cpna",
+       "clause_ref": "Euro NCAP CA Frontal Collisions v1.2 §3.2.3.1 CPNA",
+       "description": "Crossing pedestrian, near side adult (2026 protocol); target speed is hypot(speed_kmh, 3.6*lateral_speed_ms)",
++      "structure": [
++        {"field": "target.kind", "one_of": ["pedestrian"], "clause": "§3.2.3.1 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "target.maneuver", "one_of": ["cross"], "clause": "§3.2.3.1 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "ego.path", "present": false, "clause": "§3.2.3.1 CPNA: adult pedestrian crosses the VUT path from the near side"},
++        {"field": "target.path", "present": false, "clause": "§3.2.3.1 CPNA: adult pedestrian crosses the VUT path from the near side"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 10, "max": 60, "tol_below": 0, "tol_above": 1.0, "grid_step": 10,
+          "provenance": {"source_id": "encap-ca-frontal-v1.2", "clause": "§3.2.3.1 CPNA; tolerance §4.3.2", "pdf_page": 54,
+diff --git a/arbiter/corpus/protocols/registry.schema.json b/arbiter/corpus/protocols/registry.schema.json
+index a48fb94..1fa0c51 100644
+--- a/arbiter/corpus/protocols/registry.schema.json
++++ b/arbiter/corpus/protocols/registry.schema.json
+@@ -91,6 +91,30 @@
+         "provenance": {"$ref": "#/$defs/provenance"}
+       }
+     },
++    "structure_field": {
++      "enum": ["road.junction", "ego.path", "ego.path.kind", "ego.lane_change", "target.kind", "target.maneuver",
++               "target.path", "target.path.kind"]
++    },
++    "structure_present": {
++      "type": "object",
++      "additionalProperties": false,
++      "required": ["field", "present", "clause"],
++      "properties": {
++        "field": {"$ref": "#/$defs/structure_field"},
++        "present": {"type": "boolean"},
++        "clause": {"type": "string", "minLength": 1}
++      }
++    },
++    "structure_one_of": {
++      "type": "object",
++      "additionalProperties": false,
++      "required": ["field", "one_of", "clause"],
++      "properties": {
++        "field": {"$ref": "#/$defs/structure_field"},
++        "one_of": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
++        "clause": {"type": "string", "minLength": 1}
++      }
++    },
+     "entry": {
+       "type": "object",
+       "additionalProperties": false,
+@@ -101,6 +125,11 @@
+         "clause_ref": {"type": "string", "minLength": 1},
+         "description": {"type": "string", "minLength": 1},
+         "sync_table": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sync_row"}},
++        "structure": {
++          "type": "array",
++          "minItems": 1,
++          "items": {"oneOf": [{"$ref": "#/$defs/structure_present"}, {"$ref": "#/$defs/structure_one_of"}]}
++        },
+         "constraints": {
+           "type": "array",
+           "minItems": 1,
+diff --git a/arbiter/corpus/protocols/unr157.json b/arbiter/corpus/protocols/unr157.json
+index 5665a99..01e55a2 100644
+--- a/arbiter/corpus/protocols/unr157.json
++++ b/arbiter/corpus/protocols/unr157.json
+@@ -6,6 +6,12 @@
+       "legacy_ids": ["un-r157-cutin"],
+       "clause_ref": "UN R157 ALKS Cut-In Annex 3/Annex 5",
+       "description": "ALKS cut-in manoeuvre window",
++      "structure": [
++        {"field": "target.kind", "one_of": ["vehicle"], "clause": "01 series §5.2.5.2: another vehicle cuts into the ALKS lane"},
++        {"field": "target.maneuver", "one_of": ["cut_in"], "clause": "01 series §5.2.5.2: another vehicle cuts into the ALKS lane"},
++        {"field": "ego.path", "present": false, "clause": "01 series §5.2.5.2: another vehicle cuts into the ALKS lane"},
++        {"field": "ego.lane_change", "present": false, "clause": "01 series §5.2.5.2: another vehicle cuts into the ALKS lane"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 10, "max": 130, "tol_below": 0, "tol_above": 0,
+          "provenance": {"source_id": "unr157-01-ECE-TRANS-WP29-2022-59-Rev1", "clause": "01 series §5.2.3.1", "pdf_page": 10,
+@@ -32,6 +38,9 @@
+       "protocol_id": "unr157_01/lane_change",
+       "clause_ref": "UN R157 01 series §5.2.6 ALKS lane change",
+       "description": "ALKS ego lane change; the target-lane gap rules of §5.2.6.7 are adjudicated separately",
++      "structure": [
++        {"field": "ego.lane_change", "present": true, "clause": "01 series §5.2.6: the ALKS vehicle performs the lane change"}
++      ],
+       "constraints": [
+         {"kind": "range", "field": "ego.speed_kmh", "min": 0, "max": 130, "tol_below": 0, "tol_above": 0,
+          "provenance": {"source_id": "unr157-01-ECE-TRANS-WP29-2022-59-Rev1", "clause": "01 series §5.2.3.1", "pdf_page": 10,

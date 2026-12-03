@@ -2,14 +2,15 @@
 
 这份文件记录「怎么知道仓库里的东西是对的」：跑了哪些检查，结果如何，数字的适用范围在哪里，还有哪些已知的缺口。
 
-最后检查：2026-11-08。
+最后检查：2026-11-08（主线）；2026-12-03（CS2680 分线）。
 
 ## 自动检查
 
 | 检查什么 | 命令 | 结果 |
 | --- | --- | --- |
 | 笔记的结构、公式块、追问链、链接、术语表 | `python notes/check_notes.py` | 18 讲全部通过 |
-| 全部测试 | `./scripts/run-all-tests.ps1` | 11 套全部通过：446 个通过，14 个 GPU 测试因本机没有 CUDA 而跳过；RTX 5090 服务器上 GPU 测试全部运行并通过 |
+| 主线全部测试（不含 CS2680 分线） | `./scripts/run-all-tests.ps1 -Only <主线套件>` | 11 套全部通过：446 个通过，14 个 GPU 测试因本机没有 CUDA 而跳过；RTX 5090 服务器上 GPU 测试全部运行并通过 |
+| CS2680 分线离线测试 | `./scripts/run-all-tests.ps1 -Only cs2680` | 6 套 79 个通过，7 个 POSIX 用例跳过；真实 GPU / Docker 跑分未做 |
 | Markdown 相对链接、实验目录结构、报告（PDF 存在、图能找到、每条参考文献都被引用且没有未定义的引用）、CS149 两份共享头文件一致、密钥扫描 | `./scripts/check-repo.ps1`（报告部分由 `scripts/check_reports.py` 完成） | 通过，11 份报告 |
 | 文档里引用的关键数字与原始数据一致 | `python scripts/check_claims.py`（对照 `claims.json`） | 20 条全部吻合 |
 | 综述的参考文献 | 按标题查 Crossref 和 arXiv，检查 URL 能否打开；查不到的条目人工核对标题、年份、出处和卷期页码 | 131 篇：69 篇自动匹配，62 篇人工核对，没有发现错误 |
@@ -33,6 +34,22 @@
 | 15-849 服务 | 24 + 4 GPU | 引用计数与 copy-on-write；没有泄漏；分页 attention 与连续 attention 一致；调度前后请求守恒；Triton 分页 kernel |
 | 15-849 编译 | 29 + 4 GPU | 自动微分对照有限差分和 torch；每个图优化 pass 前后输出一致；LoRA 初始输出等于基座，合并后仍一致；Triton 融合 kernel |
 
+## CS2680 分线
+
+CS2680 的六套测试不在上面的 446 项里，单独跑 `./scripts/run-all-tests.ps1 -Only cs2680`。2026-12-03 在 Windows 10 / Python 3.11.7 / Git for Windows 上结果如下：
+
+| 套件 | 通过 | 跳过 | 检查什么 |
+| --- | ---: | ---: | --- |
+| A1 Mads-Lens | 10 | 0 | SSE 流、工具调用与结果配对、resume、子 agent 嵌套、失败与 stop、replay、token、静态路径 |
+| A2 madsLoop | 17 | 0 | loop、done 校验、工具配对、输出裁剪、上下文压缩、重试 |
+| A3 madsOpt | 16 | 2 | 假 dispatcher、反馈续跑、expert 升级、预算、并发上限、interface/build 拦截、仓库记忆、超时与 shutdown |
+| A4 madsServe | 16 | 2 | A3 的 loop 加 A4 设置：25 workers、时钟、三档尝试、发布前清理 |
+| A4 measure | 4 | 0 | Prometheus 解析、trace 统计、summary/plot |
+| A5 madsStack | 16 | 3 | 两种任务模式的 instruction parser、时间上限、done 校验、混合运行、shutdown |
+| **合计** | **79** | **7** | 跳过的 7 个是 POSIX sandbox 用例，需要 Linux Docker host |
+
+真实 GPU / Docker 跑分还没做，`harvard-cs2680/VERIFICATION.md` 里列了需要两台机器才能补的项。分线里的并发数、预算和任务数都是课程设计目标，不是本机实测结果。
+
 ## 数字的适用范围
 
 读任何一个数字之前，先确认它是在哪台机器上、用什么方法得到的：
@@ -51,6 +68,7 @@
 - 官方 starter code 和 slides 没有镜像，因为 github.com 访问不到，见 [UPSTREAM.md](UPSTREAM.md)。
 - CS229S 的项目题面没有公开，实验按课程主页上的描述实现。
 - CS149 A5 在本机 4 核上完成（OpenMP 的 BFS 和 PageRank），没有官方 grader 给的性能分。
+- CS2680 分线只有离线测试，真实 GPU / Docker 跑分未做；课程讲义和 starter 没有镜像，见 [UPSTREAM.md](UPSTREAM.md)。
 - 只有单卡，多卡 NCCL 带宽没测，见 [PROGRESS.md](PROGRESS.md)。
 - 服务器上有一个现象在本机 4 核上不复现：新建或刚被唤醒的工作线程，每条指令似乎更贵（A1 每次 launch 多 8.9 ms，A2 睡眠池的扩展性有缺口）。
   唤醒开销、负载不均和实现缺陷都已经排除。剩下两个候选是 CPU 频率管理和 SMT 兄弟线程被别的租户占用，要用 turbostat 才能区分，容器内没有权限。

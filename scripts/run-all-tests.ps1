@@ -18,6 +18,13 @@ param(
 
 $root = Split-Path -Parent $PSScriptRoot
 $env:PYTHONPATH = if ($env:PYTHONPATH) { "$root;$($env:PYTHONPATH)" } else { $root }
+
+# The CS2680 tests shell out to git, which is not always on PowerShell's PATH on Windows.
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    foreach ($candidate in @("$env:ProgramFiles\Git\cmd", "${env:ProgramFiles(x86)}\Git\cmd")) {
+        if (Test-Path (Join-Path $candidate "git.exe")) { $env:Path = "$candidate;$env:Path"; break }
+    }
+}
 $suites = [ordered]@{
     "tools mlsys_calc"              = "tools/tests"
     "cs149 asst1 cpu-parallel"      = "solutions/cs149/asst1-cpu-parallel/tests"
@@ -30,6 +37,12 @@ $suites = [ordered]@{
     "cmu15849 distributed-training" = "solutions/cmu15849/distributed-training/tests"
     "cmu15849 serving-memory"       = "solutions/cmu15849/serving-memory/tests"
     "cmu15849 compiler-compression" = "solutions/cmu15849/compiler-compression/tests"
+    "cs2680 A1 lens"                = "harvard-cs2680/assignment1/tests"
+    "cs2680 A2 loop"                = "harvard-cs2680/assignment2/tests"
+    "cs2680 A3 opt"                 = "harvard-cs2680/assignment3/starter_code/tests"
+    "cs2680 A4 serve"               = "harvard-cs2680/assignment4/starter_code/tests"
+    "cs2680 A4 measure"             = "harvard-cs2680/assignment4/measure/tests"
+    "cs2680 A5 stack"               = "harvard-cs2680/assignment5/starter_code/tests"
 }
 
 $rows = @()

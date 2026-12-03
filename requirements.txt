@@ -10,3 +10,4 @@ pytest>=8.0
 torch>=2.3
 safetensors>=0.4
 transformers>=4.45
+openai>=1.0          # CS2680 subline imports the client even when the model is faked

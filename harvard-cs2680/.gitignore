@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+madsLoop_logs/
+assignment4/runs/
+*.key
+.cs2680_api_key
+tmp_*.py
+assignment1/scratch/
+
+# `mytest` keeps the four task source archives next to their Dockerfiles; the
+# repository root ignores *.tar.gz, but these are small test fixtures.
+!assignment2/mytest/tasks/*/src.tar.gz

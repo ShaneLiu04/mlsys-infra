@@ -1,0 +1,110 @@
+diff --git a/arbiter/training/dpo_sft_runner.py b/arbiter/training/dpo_sft_runner.py
+index 2c3d532..719f76b 100644
+--- a/arbiter/training/dpo_sft_runner.py
++++ b/arbiter/training/dpo_sft_runner.py
+@@ -24,8 +24,9 @@ from arbiter.training import qlora_backend
+ from arbiter.training.cegar_miner import ALLOWED_CHOSEN_SOURCES, SYNTHETIC_CHOSEN_SOURCE
+ from arbiter.training.leakage_auditor import DEFAULT_AD_BENCH, DEFAULT_EI_BENCH, audit_dataset_leakage
+ from arbiter.training.qlora_backend import QloraBackendOutcome
+-from arbiter.utils.safe_io import resolve_safe_path
++from arbiter.utils.safe_io import resolve_safe_subdir
+ 
++_REPO_ROOT = Path(__file__).resolve().parents[2]
+ _REQUIRED_KEYS: dict[str, tuple[str, ...]] = {
+     "dpo": ("prompt", "chosen", "rejected", "chosen_source"),
+     "sft": ("prompt", "completion", "chosen_source"),
+@@ -178,6 +179,7 @@ class _DatasetScan:
+     errors: list[str] = field(default_factory=list)
+     source_counts: Counter[str] = field(default_factory=Counter)
+     records: list[dict[str, Any]] = field(default_factory=list)
++    sha256: str = ""
+ 
+ 
+ def _scan_dataset(cfg: TrainConfig) -> _DatasetScan:
+@@ -189,7 +191,9 @@ def _scan_dataset(cfg: TrainConfig) -> _DatasetScan:
+     if cfg.mode not in _REQUIRED_KEYS:
+         return scan
+     allowed_sources = _allowed_sources(cfg)
+-    for line_no, raw in enumerate(ds_path.read_text(encoding="utf-8").splitlines(), start=1):
++    payload = ds_path.read_bytes()
++    scan.sha256 = hashlib.sha256(payload).hexdigest()
++    for line_no, raw in enumerate(payload.decode("utf-8").splitlines(), start=1):
+         text = raw.strip()
+         if not text:
+             continue
+@@ -208,13 +212,8 @@ def preflight_validate(cfg: TrainConfig) -> DatasetPreflightResult:
+     scan = _scan_dataset(cfg)
+     errors = [*_validate_hyperparams(cfg), *scan.errors]
+     return DatasetPreflightResult(
+-        valid=len(errors) == 0,
+-        mode=cfg.mode,
+-        sample_count=len(scan.records),
+-        source_counts=dict(scan.source_counts),
+-        estimated_vram_gb=_estimate_vram_gb(cfg),
+-        dry_run=cfg.dry_run,
+-        hyperparams=_hyperparams_dict(cfg),
++        valid=len(errors) == 0, mode=cfg.mode, sample_count=len(scan.records), source_counts=dict(scan.source_counts),
++        estimated_vram_gb=_estimate_vram_gb(cfg), dry_run=cfg.dry_run, hyperparams=_hyperparams_dict(cfg),
+         errors=tuple(errors),
+     )
+ 
+@@ -229,8 +228,8 @@ def run_training_preflight(cfg: TrainConfig) -> DatasetPreflightResult:
+     return report
+ 
+ 
+-def _check_output_dir(cfg: TrainConfig, allowed_root: Path) -> Path:
+-    out_dir = resolve_safe_path(cfg.out_dir, allowed_root)
++def _check_output_dir(cfg: TrainConfig, allowed_root: Path, protected: Sequence[Path]) -> Path:
++    out_dir = resolve_safe_subdir(cfg.out_dir, allowed_root, [cfg.dataset_path, _REPO_ROOT, *protected])
+     if out_dir.is_dir() and any(out_dir.iterdir()) and not cfg.allow_overwrite:
+         raise ValueError(f"output directory is non-empty: {out_dir}; pass --allow-overwrite")
+     return out_dir
+@@ -251,7 +250,7 @@ def _train_and_commit(cfg: TrainConfig, scan: _DatasetScan, out_dir: Path,
+             raise RuntimeError(f"training failed: {type(exc).__name__}: {exc}") from exc
+         summary = TrainingExecuteSummary(
+             mode=cfg.mode, model_id=cfg.model_id, seed=cfg.seed, sample_count=len(scan.records),
+-            dataset_sha256=hashlib.sha256(Path(cfg.dataset_path).read_bytes()).hexdigest(),
++            dataset_sha256=scan.sha256,
+             train_steps=outcome.train_steps, initial_loss=outcome.initial_loss, final_loss=outcome.final_loss,
+             duration_s=round(time.monotonic() - started, 3), adapter_dir=str(out_dir),
+             peak_vram_gb=outcome.peak_vram_gb, leakage_check="skipped" if cfg.skip_leakage_check else "passed",
+@@ -279,7 +278,7 @@ def run_training_execute(
+     hooks = hooks or TrainExecutionHooks()
+     if errors := _validate_hyperparams(cfg):
+         raise ValueError("; ".join(errors))
+-    out_dir = _check_output_dir(cfg, allowed_root)
++    out_dir = _check_output_dir(cfg, allowed_root, (ad_bench_path, ei_bench_path))
+     scan = _scan_dataset(cfg)
+     if scan.errors:
+         raise ValueError("; ".join(scan.errors))
+diff --git a/arbiter/utils/safe_io.py b/arbiter/utils/safe_io.py
+index 0690e22..1c73422 100644
+--- a/arbiter/utils/safe_io.py
++++ b/arbiter/utils/safe_io.py
+@@ -3,6 +3,7 @@
+ import os
+ import re
+ import tempfile
++from collections.abc import Sequence
+ from pathlib import Path
+ 
+ _XML_1_0_ILLEGAL = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+@@ -32,6 +33,18 @@ def resolve_safe_path(path: str | Path, allowed_root: Path | None = None) -> Pat
+     return resolved
+ 
+ 
++def resolve_safe_subdir(path: str | Path, allowed_root: Path, protected: Sequence[Path] = ()) -> Path:
++    """Like :func:`resolve_safe_path`, but the target must be a strict subdirectory of the root (so siblings
++    created next to it stay inside the root) and must not equal or contain any ``protected`` path."""
++    resolved = resolve_safe_path(path, allowed_root)
++    if resolved == allowed_root.resolve():
++        raise ValueError(f"path is outside the allowed root: {path} (must be a strict subdirectory)")
++    for item in protected:
++        if Path(item).resolve().is_relative_to(resolved):
++            raise ValueError(f"output directory would contain protected path {Path(item).resolve()}: {path}")
++    return resolved
++
++
+ def safe_write_text(path: str | Path, text: str, allowed_root: Path | None = None) -> Path:
+     """Atomically write UTF-8 ``text`` to a validated path and return the resolved target.
+ 

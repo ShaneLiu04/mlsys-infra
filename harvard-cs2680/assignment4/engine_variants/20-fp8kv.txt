@@ -1,0 +1,12 @@
+# 20-fp8kv: store the full-attention layers' KV cache in FP8 (allowed: an engine setting, not a weight change).
+# Hypothesis: after ~20 GB of NVFP4 weights, a 32 GB card keeps only a few hundred thousand tokens of KV; 25
+#   conversations of 40-100k tokens do not fit, so the radix cache evicts prefixes that the same agent resends
+#   seconds later and the server re-prefills them. Halving bytes per token doubles the resident prefixes.
+# Watch: sglang:token_usage at the same load, cache_hit_rate, prompt-token rate. Risk: accuracy (tasks solved)
+#   and the attention kernel's FP8 path on this GPU. Predict: hit rate +10..20 points under full load,
+#   run time -10..-20 % if the starting run is prefill-bound.
+--moe-runner-backend flashinfer_cutlass --attention-backend flashinfer --sampling-backend pytorch
+--mamba-ssm-dtype bfloat16 --reasoning-parser qwen3 --tool-call-parser qwen3_coder
+--enable-metrics --enable-cache-report
+--context-length 262144 --mem-fraction-static 0.90 --mamba-radix-cache-strategy extra_buffer
+--kv-cache-dtype fp8_e4m3

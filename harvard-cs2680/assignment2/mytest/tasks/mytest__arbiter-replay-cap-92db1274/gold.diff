@@ -1,0 +1,47 @@
+diff --git a/arbiter/sim/replay_ei.py b/arbiter/sim/replay_ei.py
+index af68c66..225914b 100644
+--- a/arbiter/sim/replay_ei.py
++++ b/arbiter/sim/replay_ei.py
+@@ -2,7 +2,8 @@
+ 
+ Mobile tasks replay the walker's IK solutions (``ei_mobile``) on the DH profile: ``link_points_m`` are the world
+ positions of DH frames ``0..n`` and the flange. Fixed-base (legacy) tasks have no DH chain, so their frames only carry
+-the step's end-effector targets (``kinematics = "targets_only"``). Over budget, frames become ``{"omitted": true}``.
++the step's end-effector targets (``kinematics = "targets_only"``). Over budget, frames become ``{"omitted": true}``;
++entity names and the profile label are unbounded in the IR, so the entity list (and finally the label) is cut too.
+ """
+ 
+ from __future__ import annotations
+@@ -21,6 +22,7 @@ from arbiter.sim.ei_steps import step_target_entity
+ from arbiter.sim.mobile_base import Pose2, arm_to_world
+ 
+ _DIGITS = 4
++_MAX_LABEL = 64
+ 
+ 
+ def _rv(values: Sequence[float]) -> list[float]:
+@@ -86,6 +88,22 @@ def build_ei_replay(candidate: Any) -> dict[str, Any] | None:
+                      for name, s in ir.entities.items()],
+         "summary": {"step_count": len(ir.plan), "kinematics": kinematics, "robot_profile": ir.robot_profile},
+         "truncated": False, "decimation_factor": 1, "entities_dropped": 0, "omitted": False}
+-    if len(frames) > replay_budget.MAX_FRAMES or replay_budget.canonical_size(replay) > replay_budget.MAX_BYTES:
+-        replay.update(frames={"omitted": True}, truncated=True, omitted=True)
++    return _fit(replay)
++
++
++def _over(replay: dict[str, Any]) -> bool:
++    return replay_budget.canonical_size(replay) > replay_budget.MAX_BYTES
++
++
++def _fit(replay: dict[str, Any]) -> dict[str, Any]:
++    """Omit frames, then halve the entity list (IR order prefix), then clip the profile label until the cap holds."""
++    if len(replay["frames"]) <= replay_budget.MAX_FRAMES and not _over(replay):
++        return replay
++    replay.update(frames={"omitted": True}, truncated=True, omitted=True)
++    entities, keep = replay["entities"], len(replay["entities"])
++    while keep > 0 and _over(replay):
++        keep //= 2
++        replay.update(entities=entities[:keep], entities_dropped=len(entities) - keep)
++    if _over(replay):
++        replay["summary"]["robot_profile"] = replay["summary"]["robot_profile"][:_MAX_LABEL]
+     return replay

@@ -1,0 +1,7 @@
+[
+  {
+    "path": "minicsv/parser.py",
+    "old_string": "            if ch == '\"':\n                quoted = False",
+    "new_string": "            if ch == '\"' and line[i + 1:i + 2] == '\"':\n                buf.append('\"')\n                i += 1\n            elif ch == '\"':\n                quoted = False"
+  }
+]

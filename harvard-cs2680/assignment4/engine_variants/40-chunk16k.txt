@@ -1,0 +1,11 @@
+# 40-chunk16k: larger prefill chunks.
+# Hypothesis: a cache miss on a 60k-token conversation is prefilled in chunks interleaved with decode; small
+#   chunks keep decode latency smooth but pay per-chunk overhead and re-read weights more often. Larger chunks
+#   finish cold prefills sooner, at the cost of decode stalls for everyone else during a chunk.
+# Watch: TTFT p50/p99 of cold requests, ITL p99. Predict: helps only if prefill is a large share of GPU time
+#   (many misses); otherwise neutral or slightly worse ITL.
+--moe-runner-backend flashinfer_cutlass --attention-backend flashinfer --sampling-backend pytorch
+--mamba-ssm-dtype bfloat16 --reasoning-parser qwen3 --tool-call-parser qwen3_coder
+--enable-metrics --enable-cache-report
+--context-length 262144 --mem-fraction-static 0.90 --mamba-radix-cache-strategy extra_buffer
+--chunked-prefill-size 16384

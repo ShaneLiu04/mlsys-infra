@@ -55,6 +55,20 @@ CMU 15-849 讲框架、编译器和分布式系统怎么把模型拆到很多台
 
 每个模块的笔记文件名见 [notes/README.md](notes/README.md)。
 
+## 另一条线：Harvard CS2680（Agent Systems）
+
+CS2680 的五个项目不并入这 18 个模块。它讲的不是「一个模型怎么在机器上算得快」，而是「一个 coding agent 怎么在真实任务上跑起来、怎么省钱、怎么在自服务模型上找瓶颈」。A4 和 M15/M16 有直接接口（prefix cache、KV cache、SGLang `/metrics`、并发与调度），A2/A3/A5 则是 agent harness、预算调度和 benchmark 适配。硬塞进系统栈会把主线拉宽，所以单列在 `harvard-cs2680/`，主 README 只做入口和一句话定位。
+
+| 项目 | 主题 | 和主线的接口 |
+| --- | --- | --- |
+| A1 Mads-Lens | headless coding agent 的 Web UI：SSE 轨迹、工具结果、子 agent 树、resume、diff | 观察和调试 agent 的工程手段 |
+| A2 madsLoop | 一个 SWE-bench Pro 任务的最小 harness：done 校验、工具、prefix-cache 友好上下文 | M15/M16 的 prefix cache 在 agent 侧怎么用 |
+| A3 madsOpt | 5 个并发任务、3 档模型、4 小时、$10 的预算感知 orchestrator | 调度、预算和失败反馈 |
+| A4 madsServe | 自服务 GPU 上同时跑 25 个任务，用 `/metrics` 找瓶颈 | M16 的服务指标、KV 和并发 |
+| A5 madsStack | 一个 harness 跑 Terminal-Bench 2.0 和 SWE-bench Pro | 评测 harness 的泛化 |
+
+这条线是英文 README、项目式实现，和上面 18 讲的中文笔记不是同一种交付物；它的离线测试和真实跑分边界见 [harvard-cs2680/VERIFICATION.md](harvard-cs2680/VERIFICATION.md)。
+
 ## 删了什么，补了什么
 
 三门课加起来六十多讲，全讲一遍既没必要，也会冲淡重点。取舍的标准只有一条：面试会不会问，问到时要答到什么深度。

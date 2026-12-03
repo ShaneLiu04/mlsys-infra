@@ -1,0 +1,42 @@
+diff --git a/tests/test_mobile_base.py b/tests/test_mobile_base.py
+index 412a839..78b7885 100644
+--- a/tests/test_mobile_base.py
++++ b/tests/test_mobile_base.py
+@@ -162,5 +162,35 @@ def test_tc129_base_parked_1_2_m_from_the_cube_makes_the_pick_unreachable() -> N
+ 
+     result = _validate(task)
+     assert not result.passed
+-    (ik,) = [r for r in result.rejections if r.code == "EI.physics.ik_unreachable"][:1]
+-    assert ik.json_path == "/plan/2" and ik.measured == pytest.approx(1.2 - 0.85)
++    (ik,) = [r for r in result.rejections if r.code == "EI.physics.ik_unreachable" and r.json_path == "/plan/2"]
++    assert ik.measured == pytest.approx(1.2 - 0.85)
++
++
++def _with_far_drawer(*actions: str) -> dict[str, Any]:
++    task = _nav_pick()
++    task["entities"]["drawer"] = {"kind": "container", "zone": "table", "pos_m": [-4.0, 3.0, 0.5],
++                                  "size_m": [0.4, 0.4, 0.3]}
++    task["plan"] += [{"action": action, "args": ["drawer"], "duration_s": 1.0} for action in actions]
++    return task
++
++
++@pytest.mark.parametrize("action", ["close", "open"])
++def test_r3_i02_arm_reach_is_checked_on_every_manipulation_step_with_a_target(action: str) -> None:
++    result = _validate(_with_far_drawer(action))
++
++    assert not result.passed
++    assert ("EI.physics.ik_unreachable", "/plan/5") in _codes(result)
++
++
++def test_r3_i02_review_probe_close_on_a_drawer_6_m_behind_the_base_is_rejected_at_the_close() -> None:
++    codes = _codes(_validate(_with_far_drawer("approach", "close")))
++
++    assert ("EI.physics.ik_unreachable", "/plan/6") in codes
++    assert ("EI.physics.ik_unreachable", "/plan/5") not in codes
++
++
++def test_r3_i02_approach_waypoints_are_reach_checked() -> None:
++    task = _with_far_drawer("approach")
++    task["plan"][5]["waypoints"] = [[-4.0, 3.0, 0.8]]
++
++    assert ("EI.physics.ik_unreachable", "/plan/5") in _codes(_validate(task))

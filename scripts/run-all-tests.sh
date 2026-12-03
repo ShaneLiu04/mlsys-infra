@@ -17,6 +17,12 @@ SUITES=(
   "cmu15849 distributed-training|solutions/cmu15849/distributed-training/tests"
   "cmu15849 serving-memory|solutions/cmu15849/serving-memory/tests"
   "cmu15849 compiler-compression|solutions/cmu15849/compiler-compression/tests"
+  "cs2680 A1 lens|harvard-cs2680/assignment1/tests"
+  "cs2680 A2 loop|harvard-cs2680/assignment2/tests"
+  "cs2680 A3 opt|harvard-cs2680/assignment3/starter_code/tests"
+  "cs2680 A4 serve|harvard-cs2680/assignment4/starter_code/tests"
+  "cs2680 A4 measure|harvard-cs2680/assignment4/measure/tests"
+  "cs2680 A5 stack|harvard-cs2680/assignment5/starter_code/tests"
 )
 # Suites run concurrently up to the number of usable cores, except the task-scheduler suite:
 # its spinning workers need real cores and its deadlock timeout fires when starved, so it runs alone.

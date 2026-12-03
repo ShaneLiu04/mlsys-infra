@@ -38,3 +38,5 @@ README 里的数字只来自 `artifacts/raw/`，每个数字都能追到一个�
 做训练的先看 distributed-training，做算子和编译器的先看 CS229S P1 和 compiler-compression。更完整的阅读顺序见 [READING-ROADMAP](../notes/READING-ROADMAP.md)。
 
 全部测试：`./scripts/run-all-tests.ps1`。
+
+Agent Systems 分线（Harvard CS2680 的五个项目）在 [harvard-cs2680/](../harvard-cs2680/README.md)，不在这十个实验的计数里。

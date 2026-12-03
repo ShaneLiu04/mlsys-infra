@@ -1,0 +1,254 @@
+diff --git a/tests/ir_samples.py b/tests/ir_samples.py
+index 2f927eb..8a0922e 100644
+--- a/tests/ir_samples.py
++++ b/tests/ir_samples.py
+@@ -6,12 +6,14 @@ from typing import Any
+ def ad_scenario(**overrides: Any) -> dict[str, Any]:
+     """Schema-valid AD scenario; keyword overrides patch the flat knobs used by protocol tests."""
+     knobs: dict[str, Any] = {"ego_kmh": 40.0, "target_kmh": 0.0, "mu": 0.9, "gap": None, "brake": 0.0,
+-                             "lateral": 0.0, "duration": 2.0, "protocol_id": None, "y0": None, "accel_m": None}
++                             "lateral": 0.0, "duration": 2.0, "protocol_id": None, "y0": None, "accel_m": None,
++                             "kind": None, "maneuver": None}
+     knobs.update(overrides)
+     actor = {"actor_id": "target", "speed_kmh": knobs["target_kmh"],
+              "lateral_speed_ms": knobs["lateral"], "brake_accel_ms2": knobs["brake"],
+              "maneuver_duration_s": knobs["duration"]}
+-    optional = {"entry_gap_m": "gap", "initial_lateral_m": "y0", "cross_accel_distance_m": "accel_m"}
++    optional = {"entry_gap_m": "gap", "initial_lateral_m": "y0", "cross_accel_distance_m": "accel_m",
++                "kind": "kind", "maneuver": "maneuver"}
+     actor.update({field: knobs[knob] for field, knob in optional.items() if knobs[knob] is not None})
+     scenario = {"scenario_id": "s1", "road": {"friction_mu": knobs["mu"]},
+                 "ego": {"speed_kmh": knobs["ego_kmh"]}, "actors": [actor]}
+diff --git a/tests/test_ad_sim.py b/tests/test_ad_sim.py
+index 9550ed7..cf0101b 100644
+--- a/tests/test_ad_sim.py
++++ b/tests/test_ad_sim.py
+@@ -407,7 +407,9 @@ def test_tc020_missing_esmini_falls_back_cleanly_to_internal_50hz_sat(monkeypatc
+ 
+     result = ADAdjudicationStack(use_external_sim=True).validate(
+         _make_scenario(protocol_id="euroncap-aeb-ccrb", road_override={"friction_mu": 0.9},
+-                       actor_override={"entry_gap_m": 40.0, "speed_kmh": 50.0, "brake_accel_ms2": 2.0})
++                       ego_override={"aeb_ttc_trigger_s": 2.76},
++                       actor_override={"entry_gap_m": 40.0, "speed_kmh": 50.0, "brake_accel_ms2": 2.0,
++                                       "maneuver": "brake"})
+     )
+     assert result.passed is True
+     assert result.telemetry["sim_backend"] == "internal_50hz_sat"
+diff --git a/tests/test_ad_validators.py b/tests/test_ad_validators.py
+index bda2708..93ab53f 100644
+--- a/tests/test_ad_validators.py
++++ b/tests/test_ad_validators.py
+@@ -341,21 +341,21 @@ CASES = {
+          ({"target_kmh": 0}, "/actors/0/speed_kmh"), ({"target_kmh": 21.1}, "/actors/0/speed_kmh")],
+     ),
+     "euroncap-aeb-ccrb": (
+-        {"ego_kmh": 50, "target_kmh": 50, "gap": 12, "brake": 2},
++        {"ego_kmh": 50, "target_kmh": 50, "gap": 12, "brake": 2, "maneuver": "brake"},
+         [{"gap": 12, "brake": 6}, {"gap": 40, "brake": 2}, {"gap": 40, "brake": 6}],
+         [({"gap": 12, "brake": 4}, "/actors/0/entry_gap_m"), ({"gap": 25, "brake": 6}, "/actors/0/entry_gap_m"),
+          ({"gap": 40, "brake": 4}, "/actors/0/entry_gap_m"), ({"ego_kmh": 49}, "/ego/speed_kmh"),
+          ({"mu": 0.5}, "/road/friction_mu")],
+     ),
+     "euroncap-vru-cpna": (
+-        {"ego_kmh": 30, "target_kmh": 5, "y0": -4.0, "accel_m": 1.0},
++        {"ego_kmh": 30, "target_kmh": 5, "y0": -4.0, "accel_m": 1.0, "kind": "pedestrian", "maneuver": "cross"},
+         [{"ego_kmh": 10}, {"ego_kmh": 60}, {"target_kmh": 0, "lateral": 1.389}],
+         [({"ego_kmh": 9.9}, "/ego/speed_kmh"), ({"ego_kmh": 61.1}, "/ego/speed_kmh"),
+          ({"target_kmh": 0, "lateral": 0}, "/actors/0/speed_kmh"), ({"target_kmh": 6}, "/actors/0/speed_kmh"),
+          ({"y0": -3.0}, "/actors/0/initial_lateral_m"), ({"accel_m": 0.0}, "/actors/0/cross_accel_distance_m")],
+     ),
+     "un-r157-cutin": (
+-        {"ego_kmh": 80, "duration": 2.0},
++        {"ego_kmh": 80, "duration": 2.0, "maneuver": "cut_in"},
+         [{"ego_kmh": 10}, {"ego_kmh": 130}, {"duration": 1.0}, {"duration": 3.0}],
+         [({"ego_kmh": 9.9}, "/ego/speed_kmh"), ({"ego_kmh": 130.1}, "/ego/speed_kmh"),
+          ({"duration": 0.9}, "/actors/0/maneuver_duration_s"), ({"duration": 3.1}, "/actors/0/maneuver_duration_s")],
+@@ -413,7 +413,7 @@ def test_out_of_range_input_is_rejected_at_the_offending_field(protocol_id, base
+ 
+ 
+ def test_ccrb_accepts_all_four_discrete_combinations_and_nothing_else():
+-    base = {"ego_kmh": 50, "target_kmh": 50}
++    base = {"ego_kmh": 50, "target_kmh": 50, "maneuver": "brake"}
+     for gap in (12, 25, 40):
+         for brake in (2, 4, 6):
+             rejections = validate_against_protocol(ad_scenario(**base, gap=gap, brake=brake), "euroncap-aeb-ccrb")
+diff --git a/tests/test_protocol_alignment.py b/tests/test_protocol_alignment.py
+index 22f36f2..9cab75e 100644
+--- a/tests/test_protocol_alignment.py
++++ b/tests/test_protocol_alignment.py
+@@ -19,11 +19,12 @@ CCRS, CCRM, CCRB = (f"euroncap_c2c_v4.3.1/{name}" for name in ("ccrs", "ccrm", "
+ CPNA, R157, CNCAP24, LEGACY_CNCAP = "euroncap_vru_v4.5.1/cpna", "unr157_01/cutin", "cncap_2024/ccrs", "cncap-aeb-c2c-ref"
+ OUT = "AD.protocol.out_of_range"
+ EPT_MS = 5.0 / 3.6
+-CPNA_GEOMETRY = {"y0": -4.0, "accel_m": 1.0}
++WALKER = {"kind": "pedestrian", "maneuver": "cross"}
++CPNA_GEOMETRY = {"y0": -4.0, "accel_m": 1.0, **WALKER}
+ BASES: dict[str, dict[str, Any]] = {
+     CCRS: {"ego_kmh": 50, "target_kmh": 0},
+     CCRM: {"ego_kmh": 50, "target_kmh": 20},
+-    CCRB: {"ego_kmh": 50, "target_kmh": 50, "gap": 40, "brake": 2},
++    CCRB: {"ego_kmh": 50, "target_kmh": 50, "gap": 40, "brake": 2, "maneuver": "brake"},
+     CPNA: {"ego_kmh": 30, "target_kmh": 0, "lateral": EPT_MS, **CPNA_GEOMETRY},
+ }
+ 
+@@ -116,7 +117,7 @@ def test_tc099_envelope_is_the_default_and_other_policies_raise() -> None:
+ 
+ 
+ def test_tc100_old_cpna_geometry_is_rejected_and_the_fig_7_2_geometry_passes() -> None:
+-    old = _paths(ad_scenario(ego_kmh=40, lateral=EPT_MS, y0=-3.0), CPNA)
++    old = _paths(ad_scenario(ego_kmh=40, lateral=EPT_MS, y0=-3.0, **WALKER), CPNA)
+ 
+     assert {(OUT, "/actors/0/initial_lateral_m"), (OUT, "/actors/0/cross_accel_distance_m")} <= old
+     assert validate_against_protocol(ad_scenario(ego_kmh=40, lateral=EPT_MS, **CPNA_GEOMETRY), CPNA) == []
+diff --git a/tests/test_protocol_registry.py b/tests/test_protocol_registry.py
+index 5e5574a..d8ab63b 100644
+--- a/tests/test_protocol_registry.py
++++ b/tests/test_protocol_registry.py
+@@ -229,7 +229,7 @@ def test_tc096_unknown_ids_stay_unknown() -> None:
+ 
+ 
+ def _ccrb(ego: float, gvt: float, decel: float, **actor: Any) -> dict[str, Any]:
+-    scenario = ad_scenario(ego_kmh=ego, target_kmh=gvt, brake=decel, mu=0.95)
++    scenario = ad_scenario(ego_kmh=ego, target_kmh=gvt, brake=decel, mu=0.95, maneuver="brake")
+     scenario["actors"][0].update(actor)
+     return scenario
+ 
+diff --git a/tests/test_protocol_structure.py b/tests/test_protocol_structure.py
+new file mode 100644
+index 0000000..cdaa6d3
+--- /dev/null
++++ b/tests/test_protocol_structure.py
+@@ -0,0 +1,120 @@
++"""R3-I01: a protocol id must be backed by the scenario structure it defines, not only by its scalar fields."""
++
++from __future__ import annotations
++
++import copy
++import json
++from pathlib import Path
++from typing import Any
++
++import pytest
++
++from arbiter.adjudicators.ad_adjudicator import ADAdjudicationStack
++from arbiter.corpus.ad_protocols import get_ad_protocol, list_ad_protocols, validate_against_protocol
++from tests.ir_samples import ad_scenario
++
++MISSING, OUT = "AD.protocol.missing_field", "AD.protocol.out_of_range"
++AD_BENCH = Path(__file__).resolve().parents[1] / "data" / "benchmarks" / "ad_scenarios.jsonl"
++_TURN = {"kind": "turn", "direction": "left", "r2_m": 10.0, "alpha_deg": 30.0, "beta_deg": 30.0}
++_JUNCTION = {"center_s_m": 60.0}
++
++
++def _follow(**overrides: Any) -> dict[str, Any]:
++    return ad_scenario(ego_kmh=40, target_kmh=20, gap=40, **overrides)
++
++
++def _with_actor(scenario: dict[str, Any], **fields: Any) -> dict[str, Any]:
++    scenario["actors"][0].update(fields)
++    return scenario
++
++
++def _turning_ego(scenario: dict[str, Any]) -> dict[str, Any]:
++    scenario["road"]["junction"] = dict(_JUNCTION)
++    scenario["ego"]["path"] = dict(_TURN)
++    return scenario
++
++
++NEGATIVES: dict[str, tuple[dict[str, Any], set[tuple[str, str]]]] = {
++    "euroncap_c2c_v4.3.1/ccrs": (_with_actor(_follow(), kind="pedestrian"), {(OUT, "/actors/0/kind")}),
++    "euroncap_c2c_v4.3.1/ccrm": (_with_actor(_follow(), maneuver="brake"), {(OUT, "/actors/0/maneuver")}),
++    "euroncap_c2c_v4.3.1/ccrb": (_follow(), {(OUT, "/actors/0/maneuver")}),
++    "euroncap_c2c_v4.3.1/ccftap": (ad_scenario(ego_kmh=15, target_kmh=45, gap=200),
++                                   {(MISSING, "/road/junction"), (MISSING, "/ego/path/kind"),
++                                    (MISSING, "/actors/0/path/kind")}),
++    "euroncap_c2c_v4.3.1/cccscp": (ad_scenario(ego_kmh=30, target_kmh=40, gap=200),
++                                   {(MISSING, "/road/junction"), (MISSING, "/actors/0/path/kind")}),
++    "euroncap_vru_v4.5.1/cpna": (_follow(), {(OUT, "/actors/0/kind"), (OUT, "/actors/0/maneuver")}),
++    "euroncap_frontal_v1.2_2026/ccrs": (_turning_ego(_follow()), {(OUT, "/ego/path")}),
++    "euroncap_frontal_v1.2_2026/ccrm": (_with_actor(_follow(), maneuver="cut_in"), {(OUT, "/actors/0/maneuver")}),
++    "euroncap_frontal_v1.2_2026/ccrb": (_follow(), {(OUT, "/actors/0/maneuver")}),
++    "euroncap_frontal_v1.2_2026/ccftap": (ad_scenario(ego_kmh=15, target_kmh=45, gap=200),
++                                          {(MISSING, "/road/junction"), (MISSING, "/ego/path/kind"),
++                                           (MISSING, "/actors/0/path/kind")}),
++    "euroncap_frontal_v1.2_2026/cccscp": (ad_scenario(ego_kmh=30, target_kmh=40, gap=200),
++                                          {(MISSING, "/road/junction"), (MISSING, "/actors/0/path/kind")}),
++    "euroncap_frontal_v1.2_2026/cpna": (_follow(), {(OUT, "/actors/0/kind"), (OUT, "/actors/0/maneuver")}),
++    "unr157_01/cutin": (_follow(), {(OUT, "/actors/0/maneuver")}),
++    "unr157_01/lane_change": (ad_scenario(ego_kmh=100, target_kmh=130, gap=200), {(MISSING, "/ego/lane_change")}),
++    "cncap_2024/ccrs": (_with_actor(_follow(), maneuver="cut_in"), {(OUT, "/actors/0/maneuver")}),
++    "cncap_2027/ccrc": (ad_scenario(ego_kmh=60, target_kmh=30, gap=50), {(OUT, "/actors/0/maneuver")}),
++    "cncap-aeb-c2c-ref": (_with_actor(_follow(), kind="cyclist"), {(OUT, "/actors/0/kind")}),
++}
++
++
++def _found(scenario: dict[str, Any], protocol_id: str) -> set[tuple[str, str | None]]:
++    return {(r.code, r.json_path) for r in validate_against_protocol(scenario, protocol_id)}
++
++
++def test_every_registry_entry_declares_a_structure_with_clause_citations() -> None:
++    for entry in list_ad_protocols():
++        assert entry["structure"], entry["protocol_id"]
++        assert all(rule["clause"] for rule in entry["structure"]), entry["protocol_id"]
++
++
++def test_every_non_alias_entry_has_a_structural_negative_case() -> None:
++    assert {e["protocol_id"] for e in list_ad_protocols() if e["alias_of"] is None} == set(NEGATIVES)
++
++
++@pytest.mark.parametrize("protocol_id", sorted(NEGATIVES))
++def test_scenario_with_the_wrong_structure_is_rejected(protocol_id: str) -> None:
++    scenario, expected = NEGATIVES[protocol_id]
++    assert expected <= _found(copy.deepcopy(scenario), protocol_id)
++
++
++@pytest.mark.parametrize(("protocol_id", "ego", "target"), [
++    ("euroncap_c2c_v4.3.1/ccftap", 15, 45), ("euroncap_c2c_v4.3.1/cccscp", 30, 40),
++    ("unr157_01/lane_change", 100, 130),
++])
++def test_review_probe_straight_following_no_longer_passes_the_full_stack(protocol_id: str, ego: float,
++                                                                        target: float) -> None:
++    scenario = ad_scenario(ego_kmh=ego, target_kmh=target, gap=200, protocol_id=protocol_id)
++    result = ADAdjudicationStack().validate(scenario)
++    assert not result.passed
++    assert {r.code for r in result.rejections} & {MISSING, OUT}
++
++
++def test_legacy_alias_inherits_the_structure_of_its_pinned_entry() -> None:
++    assert get_ad_protocol("un-r157-cutin")["structure"] == get_ad_protocol("unr157_01/cutin")["structure"]
++    assert (OUT, "/actors/0/maneuver") in _found(_follow(), "un-r157-cutin")
++
++
++def test_wrong_path_kind_is_out_of_range_with_its_pointer() -> None:
++    scenario = _turning_ego(ad_scenario(ego_kmh=15, target_kmh=45, gap=200))
++    scenario["actors"][0]["path"] = {"kind": "straight_crossing", "side": "nearside"}
++    rejections = [r for r in validate_against_protocol(scenario, "euroncap_c2c_v4.3.1/ccftap")
++                  if r.json_path == "/actors/0/path/kind"]
++    assert [(r.code, r.measured, r.limit) for r in rejections] == [(OUT, "straight_crossing", "oncoming")]
++
++
++def test_malformed_structure_values_fail_closed() -> None:
++    scenario = _follow()
++    scenario["actors"][0]["maneuver"] = ["cut_in"]
++    assert (OUT, "/actors/0/maneuver") in _found(scenario, "cncap_2027/ccrc")
++    assert (MISSING, "/actors/0/maneuver") in _found({"actors": []}, "cncap_2027/ccrc")
++
++
++def test_all_benchmarks_still_satisfy_their_protocol_structure() -> None:
++    rows = [json.loads(line) for line in AD_BENCH.read_text(encoding="utf-8").splitlines() if line.strip()]
++    for row in rows:
++        if row["protocol_id"]:
++            assert _found(row["gold_scenario"], row["protocol_id"]) == set(), row["case_id"]
+diff --git a/tests/test_protocol_sync.py b/tests/test_protocol_sync.py
+index e76bfb4..1f06663 100644
+--- a/tests/test_protocol_sync.py
++++ b/tests/test_protocol_sync.py
+@@ -84,6 +84,7 @@ def test_tc115_v12_ccftap_sync_table_marks_the_gvt_80_column_not_found() -> None
+     (70.0, 30.0, True), (30.0, 80.0, True),
+ ])
+ def test_tc115_v12_cccscp_rejects_the_na_cells(vut: float, gvt: float, accepted: bool) -> None:
+-    scenario = {"ego": {"speed_kmh": vut}, "road": {"friction_mu": 0.9}, "actors": [{"speed_kmh": gvt}]}
++    scenario = {"ego": {"speed_kmh": vut}, "road": {"friction_mu": 0.9, "junction": {"center_s_m": 60.0}},
++                "actors": [{"speed_kmh": gvt, "path": {"kind": "straight_crossing", "side": "nearside"}}]}
+ 
+     assert (validate_against_protocol(scenario, "euroncap_frontal_v1.2_2026/cccscp") == []) is accepted

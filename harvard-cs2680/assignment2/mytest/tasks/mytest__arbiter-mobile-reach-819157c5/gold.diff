@@ -1,0 +1,30 @@
+diff --git a/arbiter/sim/ei_mobile.py b/arbiter/sim/ei_mobile.py
+index 2c92ae0..71054ed 100644
+--- a/arbiter/sim/ei_mobile.py
++++ b/arbiter/sim/ei_mobile.py
+@@ -23,7 +23,6 @@ from arbiter.sim.mobile_base import Pose2, Vec3, base_motion_rejections, world_t
+ 
+ _SOURCE = "ei_mobile"
+ _MASS_EPS_KG = 1e-9
+-_ARM_ACTIONS = ("pick", "place", "stack")
+ ArmSample = tuple[int, Pose2, tuple[float, ...]]
+ 
+ 
+@@ -94,10 +93,15 @@ def _move_base(ir: EmbodiedTaskIR, base: BaseProfile, step: PlanStepSpec, idx: i
+ 
+ 
+ def _arm_targets(ir: EmbodiedTaskIR, step: PlanStepSpec) -> list[Vec3]:
+-    if step.action not in _ARM_ACTIONS:
+-        return []
++    """IK targets of every arm step with waypoints or a target entity, as on the fixed-base path.
++
++    A waypoint-free ``approach`` only cues the base (its target is the entity centroid, e.g. inside a table body);
++    the manipulation step that follows is reach-checked instead.
++    """
+     if step.waypoints:
+         return list(step.waypoints)
++    if step.action == "approach":
++        return []
+     target = step_target_entity(ir, step)
+     return [target.pos_m] if target is not None else []
+ 

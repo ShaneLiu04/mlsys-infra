@@ -1,0 +1,11 @@
+# 10-lpm: schedule waiting requests by longest cached prefix instead of arrival order.
+# Hypothesis: 25 agents each resend a long, mostly cached conversation. When requests queue, FCFS can admit one
+#   whose prefix was just evicted ahead of one whose prefix is still resident, and the eviction it causes hits
+#   the next agent too. LPM admits cache hits first, so fewer prompt tokens are recomputed.
+# Watch: sglang:cache_hit_rate up, prompt-token rate (prefill work) down, queue time (TTFT p99) of cold
+#   requests up. Predict: end-to-end run time -5..-10 % when the queue is non-empty; no effect without a queue.
+--moe-runner-backend flashinfer_cutlass --attention-backend flashinfer --sampling-backend pytorch
+--mamba-ssm-dtype bfloat16 --reasoning-parser qwen3 --tool-call-parser qwen3_coder
+--enable-metrics --enable-cache-report
+--context-length 262144 --mem-fraction-static 0.90 --mamba-radix-cache-strategy extra_buffer
+--schedule-policy lpm

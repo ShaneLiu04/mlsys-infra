@@ -1,0 +1,66 @@
+diff --git a/tests/test_training_execute.py b/tests/test_training_execute.py
+index 9ba0614..c779ade 100644
+--- a/tests/test_training_execute.py
++++ b/tests/test_training_execute.py
+@@ -418,3 +418,61 @@ def test_tc085_stale_backup_cleanup_failure_only_warns(
+     assert "arbiter train: warning: stale backup left at" in captured.err
+     stale = [p for p in occupied["root"].iterdir() if p.name.startswith(".adapters.bak-")]
+     assert len(stale) == 1 and str(stale[0]) in captured.err
++
++
++# ------------------------------------------------------------------------------ R3 rework ----
++
++
++@pytest.mark.parametrize("out_dir", [".", "./", "sub/.."])
++def test_r3c01_out_dir_equal_to_root_is_rejected_and_root_keeps_its_content(
++    workspace: dict[str, Path], capsys: pytest.CaptureFixture[str], out_dir: str
++) -> None:
++    root = workspace["root"]
++    (root / "precious.txt").write_text("keep", encoding="utf-8")
++    backend = FakeBackend()
++    argv = _train(workspace["good"], "--execute", "--out-dir", out_dir, "--allow-overwrite", root=root)
++
++    assert main(argv, hooks=_ok_hooks(backend)) == 1
++    assert OUTSIDE_ROOT in capsys.readouterr().err and backend.calls == 0
++    assert _snapshot(root) == {"precious.txt": b"keep"}
++    assert sorted(p.name for p in root.parent.iterdir()) == ["data", "root"]
++
++
++def test_r3c01_out_dir_containing_the_dataset_is_rejected(
++    workspace: dict[str, Path], capsys: pytest.CaptureFixture[str]
++) -> None:
++    parent = workspace["root"].parent
++    before = _snapshot(parent / "data")
++    backend = FakeBackend()
++    argv = _train(workspace["good"], "--execute", "--out-dir", "../data", "--allow-overwrite", root=parent)
++
++    assert main(argv, hooks=_ok_hooks(backend)) == 1
++    assert "protected path" in capsys.readouterr().err and backend.calls == 0
++    assert _snapshot(parent / "data") == before
++
++
++def test_r3c01_stage_dir_lives_inside_the_allowed_root(workspace: dict[str, Path]) -> None:
++    root, stages = workspace["root"].resolve(), []
++
++    def backend(cfg: Any, records: Any, stage_dir: Path) -> Any:
++        stages.append(stage_dir.resolve())
++        return FakeBackend()(cfg, records, stage_dir)
++
++    argv = _train(workspace["good"], "--execute", "--out-dir", "nested/adapters", root=root)
++    assert main(argv, hooks=_hooks(dep_probe=lambda: None, backend_runner=backend)) == 0
++    assert len(stages) == 1 and stages[0].is_relative_to(root) and stages[0] != root
++
++
++def test_r3c11_dataset_sha256_hashes_the_scanned_bytes_not_a_later_reread(
++    workspace: dict[str, Path], capsys: pytest.CaptureFixture[str]
++) -> None:
++    dataset = workspace["good"]
++    original = hashlib.sha256(dataset.read_bytes()).hexdigest()
++
++    def backend(cfg: Any, records: Any, stage_dir: Path) -> Any:
++        dataset.write_text("tampered during training\n", encoding="utf-8")
++        return FakeBackend()(cfg, records, stage_dir)
++
++    argv = _train(dataset, "--execute", "--out-dir", "adapters", root=workspace["root"])
++    assert main(argv, hooks=_hooks(dep_probe=lambda: None, backend_runner=backend)) == 0
++    assert json.loads(capsys.readouterr().out)["dataset_sha256"] == original

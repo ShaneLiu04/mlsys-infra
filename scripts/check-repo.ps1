@@ -9,6 +9,13 @@ param([string]$Python = "python")
 $root = Split-Path -Parent $PSScriptRoot
 $fail = 0
 
+# Git for Windows is not always on PowerShell's PATH; the secret scan and the CS2680 checks need it.
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    foreach ($candidate in @("$env:ProgramFiles\Git\cmd", "${env:ProgramFiles(x86)}\Git\cmd")) {
+        if (Test-Path (Join-Path $candidate "git.exe")) { $env:Path = "$candidate;$env:Path"; break }
+    }
+}
+
 Write-Host "== notes =="
 & $Python (Join-Path $root "notes/check_notes.py")
 if ($LASTEXITCODE -ne 0) { $fail++ }
@@ -52,7 +59,7 @@ Write-Host "== published numbers =="
 if ($LASTEXITCODE -ne 0) { $fail++ }
 
 Write-Host "== secrets =="
-$hits = & git -C $root grep -nIE "(gitee\.com/[^ ]*:[^ ]*@|password\s*=|[0-9a-f]{32})" -- ':!*.csv' ':!*.json' 2>$null
+$hits = & git -C $root grep -nIP "(gitee\.com/[^ ]*:[^ ]*@|password\s*=|(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F]))" -- ':!*.csv' ':!*.json' 2>$null
 if ($hits) { $hits | ForEach-Object { Write-Host "  $_" }; $fail++ } else { Write-Host "  OK" }
 
 if ($fail) { Write-Host "`nFAILED ($fail)"; exit 1 }

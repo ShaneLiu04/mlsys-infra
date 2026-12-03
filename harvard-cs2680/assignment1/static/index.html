@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mads-Lens</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Mads-Lens <span id="backend" class="badge"></span></div>
+  <label class="cwd">dir <input id="cwd" spellcheck="false" autocomplete="off"></label>
+  <div class="session">
+    <span>session</span> <code id="session">new</code>
+    <button id="newSession" title="Start a fresh session (next prompt does not resume)">New session</button>
+  </div>
+  <button id="diffBtn" title="Show uncommitted changes in the working directory">Diff</button>
+  <button id="outlineToggle" class="narrow-only" title="Show the outline">Outline</button>
+</header>
+
+<div class="layout">
+  <nav id="outline" class="outline" aria-label="Trajectory outline">
+    <input id="filter" placeholder="filter calls…  (/)" autocomplete="off">
+    <div id="outlineList"></div>
+  </nav>
+
+  <main id="main">
+    <div id="empty" class="empty">
+      <h2>Type a request below.</h2>
+      <p>The agent works in the directory above; every tool call streams in as it happens.</p>
+      <ul>
+        <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs, <kbd>Esc</kbd> stops, <kbd>/</kbd> filters the outline.</li>
+        <li>Try: <a href="#" class="example">Find the bug that makes the tests fail and fix it</a></li>
+        <li>Try: <a href="#" class="example">Use a subagent to survey this directory</a></li>
+        <li>Then: <a href="#" class="example">What did you change in the previous turn?</a></li>
+      </ul>
+    </div>
+    <div id="runs"></div>
+    <button id="jump" class="jump hidden">↓ new events</button>
+  </main>
+
+  <aside id="diffPanel" class="diff-panel hidden">
+    <div class="diff-head"><b>Working-tree diff</b><button id="diffClose">×</button></div>
+    <pre id="diffBody"></pre>
+  </aside>
+</div>
+
+<footer class="composer">
+  <textarea id="prompt" rows="2" placeholder="Ask the agent to do something…"></textarea>
+  <div class="actions">
+    <label title="Resume the current session so the agent keeps its context"><input type="checkbox" id="resume" checked> continue session</label>
+    <button id="stop" class="danger" disabled>Stop</button>
+    <button id="send" class="primary">Run</button>
+  </div>
+</footer>
+<script src="/markdown.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

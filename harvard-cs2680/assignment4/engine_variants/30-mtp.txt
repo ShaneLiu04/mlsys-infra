@@ -1,0 +1,13 @@
+# 30-mtp: speculative decoding with the model's own multi-token-prediction head (NEXTN; no separate draft
+#   model, which the rules allow).
+# Hypothesis: with a 3B-active MoE, decode at moderate batch is memory-bound on reading expert weights; each
+#   step that verifies 3-4 drafted tokens moves several tokens for about the price of one. Agent replies are
+#   mostly code and JSON tool calls, which the MTP head predicts well.
+# Watch: generation tokens/s per running request, accept length in the server log, ITL. Risk: lower gain at
+#   high batch (verification costs compute), memory for draft state. Predict: decode throughput +30..60 % at
+#   low batch, end-to-end -10..-25 % if decode dominates.
+--moe-runner-backend flashinfer_cutlass --attention-backend flashinfer --sampling-backend pytorch
+--mamba-ssm-dtype bfloat16 --reasoning-parser qwen3 --tool-call-parser qwen3_coder
+--enable-metrics --enable-cache-report
+--context-length 262144 --mem-fraction-static 0.90 --mamba-radix-cache-strategy extra_buffer
+--speculative-algorithm NEXTN --speculative-num-steps 3 --speculative-eagle-topk 1 --speculative-num-draft-tokens 4

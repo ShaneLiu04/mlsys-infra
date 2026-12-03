@@ -1,0 +1,36 @@
+diff --git a/tests/test_replay.py b/tests/test_replay.py
+index eab976f..99963f2 100644
+--- a/tests/test_replay.py
++++ b/tests/test_replay.py
+@@ -179,3 +179,31 @@ def test_tc142_extreme_replay_is_omitted_with_http_200(monkeypatch: pytest.Monke
+     replay = resp.json()["replay"]
+     assert replay["omitted"] is True and replay["frames"] == {"omitted": True}
+     assert "summary" in replay and replay["conflict_zones"]
++
++
++def _wide_ei_task(name_len: int, count: int = 60) -> dict[str, Any]:
++    task = ei_task()
++    for k in range(count):
++        task["entities"][f"{k:02d}" + "n" * name_len] = {"kind": "object", "zone": "table", "mass_kg": 0.1}
++    return task
++
++
++def test_r3_m01_ei_replay_drops_entities_when_omitting_frames_is_not_enough() -> None:
++    task = _wide_ei_task(5000)
++    replay = build_ei_replay(task)
++
++    assert replay is not None and replay["omitted"] is True and replay["frames"] == {"omitted": True}
++    assert replay_budget.canonical_size(replay) <= replay_budget.MAX_BYTES
++    assert 0 < replay["entities_dropped"] < len(task["entities"])
++    names = [e["name"] for e in replay["entities"]]
++    assert names == list(task["entities"])[:len(names)]
++    assert build_ei_replay(task) == replay
++
++
++def test_r3_m01_ei_replay_caps_an_oversized_robot_profile_label() -> None:
++    task = ei_task()
++    task["robot_profile"] = "p" * 300_000
++    replay = build_ei_replay(task)
++
++    assert replay is not None and replay_budget.canonical_size(replay) <= replay_budget.MAX_BYTES
++    assert replay["entities_dropped"] == len(task["entities"])

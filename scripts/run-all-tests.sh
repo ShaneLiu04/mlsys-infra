@@ -24,8 +24,10 @@ SUITES=(
   "cs2680 A4 measure|harvard-cs2680/assignment4/measure/tests"
   "cs2680 A5 stack|harvard-cs2680/assignment5/starter_code/tests"
 )
-# Suites run concurrently up to the number of usable cores, except the task-scheduler suite:
-# its spinning workers need real cores and its deadlock timeout fires when starved, so it runs alone.
+# Suites run concurrently up to the number of usable cores, except two groups that run alone:
+# - the task-scheduler suite: its spinning workers need real cores and its deadlock timeout fires when starved;
+# - the CS2680 suites: A3/A4/A5 use time-based fake dispatchers and ephemeral sandbox servers, which starve
+#   under the full parallel load on a 2-core CI runner.
 TMP=$(mktemp -d)
 JOBS=$(nproc)
 run_suite() {
@@ -35,7 +37,7 @@ run_suite() {
 i=0
 for s in "${SUITES[@]}"; do
   dir=$ROOT/${s#*|}
-  if [[ "$s" != *asst2* ]]; then
+  if [[ "$s" != *asst2* && "$s" != *cs2680* ]]; then
     run_suite $i "$dir" &
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.2; done
   fi
@@ -44,7 +46,7 @@ done
 wait
 i=0
 for s in "${SUITES[@]}"; do
-  [[ "$s" == *asst2* ]] && run_suite $i "$ROOT/${s#*|}"
+  [[ "$s" == *asst2* || "$s" == *cs2680* ]] && run_suite $i "$ROOT/${s#*|}"
   i=$((i+1))
 done
 fail=0

@@ -6,13 +6,17 @@
 |---|---|---|
 | A1 server and UI | `assignment1`: `pytest tests`; browser run on the mock backend (screenshots in `assignment1/docs/`) | 10 passed |
 | A2 harness | `assignment2`: `pytest tests` (scripted model, local git workspaces) | 17 passed |
-| A2 own tasks | `mytest/verify_local.py`: gold patch resolves, empty patch does not, all 4 tasks | 4 / 4 both ways |
+| A2 own tasks | `mytest/verify_local.py`: gold patch resolves, empty patch does not, all 4 tasks; needs the task image's Python set (`numpy pydantic pyyaml jsonschema fastapi httpx pytest`) | 4 / 4 both ways |
 | A3 agent | `assignment3/starter_code`: `pytest tests` against a fake dispatcher with the course rules | 16 passed, 2 skipped (POSIX) |
 | A4 agent | `assignment4/starter_code`: `pytest tests` | 16 passed, 2 skipped (POSIX) |
 | A4 measurement | `assignment4/measure`: `pytest tests` (Prometheus parsing, trace statistics) | 4 passed |
 | A5 agent | `assignment5/starter_code`: `pytest tests`, incl. the instruction parser on all 25 real A4 tasks and the A4 template checked against `run_all.py` | 16 passed, 3 skipped (POSIX) |
 | harness identity | `python tools/sync_harness.py --check` | A4 and A5 copies equal A3's |
 | shell scripts | `bash -n` on `infra/**/*.sh`; the idle guard's metric parsing on sample SGLang/vLLM output | pass |
+
+`verify_local.py` uses the host Python. Without the task image's dependency set, some tasks fail at collection;
+with `numpy pydantic pyyaml jsonschema fastapi httpx pytest` installed, all four resolve with gold and reject
+empty (re-run 2026-12-03).
 
 ## Verified on WSL2 Ubuntu (2026-12-03)
 

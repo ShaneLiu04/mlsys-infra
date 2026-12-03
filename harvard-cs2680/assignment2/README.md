@@ -41,11 +41,14 @@ bash mytest/build_images.sh                  # one image per task
 bash mytest/verify.sh <iid> --gold           # gold patch: must resolve
 bash mytest/verify.sh <iid> --empty          # no patch: must not resolve
 bash mytest/verify.sh <iid> <model.diff>     # grade an agent's patch (tests/ in the patch are ignored)
-python mytest/verify_local.py                # the same grading without Docker
+python mytest/verify_local.py <iid> --gold   # the same grading without Docker
+python mytest/verify_local.py <iid> --empty
 ```
 
-`grade.py` marks a task resolved only if every `fail_to_pass` and every `pass_to_pass` test passed. All four
-tasks were checked both ways (gold resolves, empty does not) with `verify_local.py`.
+`verify_local.py` uses the host Python; install the task image's set
+(`numpy pydantic pyyaml jsonschema fastapi httpx pytest`) first. `grade.py` marks a task resolved only if every
+`fail_to_pass` and every `pass_to_pass` test passed. All four tasks were checked both ways (gold resolves,
+empty does not) with `verify_local.py`.
 
 ## Tests
 

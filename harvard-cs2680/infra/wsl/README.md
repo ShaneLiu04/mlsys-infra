@@ -30,7 +30,8 @@ export PATH="/tmp/cs2680-bin:$PATH"
 ## Run
 
 ```bash
-ROOT='/mnt/c/Users/<you>/Documents/【AI前沿课程】/mlsys-infra/harvard-cs2680'
+cd /path/to/harvard-cs2680          # the checkout root, in either repository
+ROOT=$PWD
 PY=/tmp/cs2680-venv/bin/python
 
 (cd "$ROOT/assignment1" && "$PY" -m pytest -q tests)

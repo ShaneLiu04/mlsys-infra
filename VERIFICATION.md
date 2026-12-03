@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 笔记的结构、公式块、追问链、链接、术语表 | `python notes/check_notes.py` | 18 讲全部通过 |
 | 主线全部测试（不含 CS2680 分线） | `./scripts/run-all-tests.ps1 -Only <主线套件>` | 11 套全部通过：446 个通过，14 个 GPU 测试因本机没有 CUDA 而跳过；RTX 5090 服务器上 GPU 测试全部运行并通过 |
-| CS2680 分线离线测试 | `./scripts/run-all-tests.ps1 -Only cs2680` | 6 套 79 个通过，7 个 POSIX 用例跳过；真实 GPU / Docker 跑分未做 |
+| CS2680 分线离线测试 | `./scripts/run-all-tests.ps1 -Only cs2680` | Windows：6 套 79 passed / 7 skipped；WSL2 Ubuntu：6 套 86 passed / 0 skipped（7 个 POSIX 全过）；真实 GPU / Docker 跑分未做 |
 | Markdown 相对链接、实验目录结构、报告（PDF 存在、图能找到、每条参考文献都被引用且没有未定义的引用）、CS149 两份共享头文件一致、密钥扫描 | `./scripts/check-repo.ps1`（报告部分由 `scripts/check_reports.py` 完成） | 通过，11 份报告 |
 | 文档里引用的关键数字与原始数据一致 | `python scripts/check_claims.py`（对照 `claims.json`） | 20 条全部吻合 |
 | 综述的参考文献 | 按标题查 Crossref 和 arXiv，检查 URL 能否打开；查不到的条目人工核对标题、年份、出处和卷期页码 | 131 篇：69 篇自动匹配，62 篇人工核对，没有发现错误 |
@@ -46,9 +46,9 @@ CS2680 的六套测试不在上面的 446 项里，单独跑 `./scripts/run-all-
 | A4 madsServe | 16 | 2 | A3 的 loop 加 A4 设置：25 workers、时钟、三档尝试、发布前清理 |
 | A4 measure | 4 | 0 | Prometheus 解析、trace 统计、summary/plot |
 | A5 madsStack | 16 | 3 | 两种任务模式的 instruction parser、时间上限、done 校验、混合运行、shutdown |
-| **合计** | **79** | **7** | Windows 下跳过的 7 个是 POSIX sandbox 用例；Linux CI 上 A5 的 3 个会跑，A3/A4 的 4 个仍需要可写 `/work` |
+| **合计** | **79** | **7** | Windows 结果；WSL2 Ubuntu 上 86 passed / 0 skipped（7 个 POSIX 全过），步骤见 [WSL runbook](harvard-cs2680/infra/wsl/README.md) |
 
-真实 GPU / Docker 跑分还没做，`harvard-cs2680/VERIFICATION.md` 里列了需要两台机器才能补的项。分线里的并发数、预算和任务数都是课程设计目标，不是本机实测结果。
+POSIX sandbox 已在 WSL2 Ubuntu 补跑（86 passed / 0 skipped），但 Docker task containers 和真实 GPU 跑分仍未验证；`harvard-cs2680/VERIFICATION.md` 里列了剩下的项。分线里的并发数、预算和任务数都是课程设计目标，不是本机实测结果。
 
 ## 数字的适用范围
 

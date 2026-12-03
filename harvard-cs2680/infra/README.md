@@ -1,6 +1,10 @@
 # infra — running the assignments for real
 
 Every assignment's agent is tested offline (fakes of the dispatcher, sandbox and model; see `../VERIFICATION.md`).
+If you only need the seven POSIX sandbox tests that Windows skips, a WSL2 Ubuntu VM is enough:
+[`wsl/README.md`](wsl/README.md) runs all six suites with 86 passed, 0 skipped. The rest of this file is for the
+Docker host and the GPU box.
+
 A real run needs two machines, because rented GPU containers (AutoDL) cannot run Docker and the course harness
 starts one Docker container per task:
 

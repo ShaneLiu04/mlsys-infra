@@ -14,10 +14,28 @@
 | harness identity | `python tools/sync_harness.py --check` | A4 and A5 copies equal A3's |
 | shell scripts | `bash -n` on `infra/**/*.sh`; the idle guard's metric parsing on sample SGLang/vLLM output | pass |
 
-## Not yet verified: needs the real infrastructure (`infra/README.md`)
+## Verified on WSL2 Ubuntu (2026-12-03)
 
-- **POSIX sandbox tests** (`test_sandbox_integration.py` in A3-A5): the real `sandbox_server.py` over HTTP,
-  process-group kills. Run on the Docker host: `bootstrap.sh` runs every suite.
+WSL2 Ubuntu, Python 3.14.4, pytest 9.2.0, openai 3.62.2, matplotlib 3.11.2, git 2.53.0. `/work` is
+writable, and a `python -> python3` shim is on `PATH` for the A3/A4 repository-memory test, which invokes
+`python` inside the sandbox. The exact steps are in [`infra/wsl/README.md`](infra/wsl/README.md).
+
+| what | how | result |
+|---|---|---|
+| A1 server and UI | `assignment1`: `pytest tests` | 10 passed |
+| A2 harness | `assignment2`: `pytest tests` | 17 passed |
+| A3 agent + POSIX sandbox | `assignment3/starter_code`: `pytest tests`, including `test_sandbox_integration.py` | 18 passed |
+| A4 agent + POSIX sandbox | `assignment4/starter_code`: `pytest tests`, including `test_sandbox_integration.py` | 18 passed |
+| A4 measurement | `assignment4/measure`: `pytest tests` | 4 passed |
+| A5 agent + POSIX sandbox | `assignment5/starter_code`: `pytest tests`, including `test_sandbox_integration.py` | 19 passed |
+| **all six suites** | the six commands above | **86 passed, 0 skipped** |
+
+The seven POSIX cases that Windows skipped (`test_sandbox_integration.py`: A3 2, A4 2, A5 3) all pass here.
+This exercises the real `sandbox_server.py` over HTTP and process-group kills, but not Docker task containers
+or GPU serving.
+
+## Not yet verified: needs Docker/GPU infrastructure (`infra/README.md`)
+
 - **A2 in task containers** (`run_task.sh`), and `mytest/verify.sh` with Docker (the Docker twin of
   `verify_local.py`).
 - **Real runs** of A2-A5 against a served model: tasks solved, end-to-end time, the A4 engine and agent A/B tables
@@ -26,4 +44,4 @@
 - **Course-only deliverables**: the leaderboard submissions and A5's 3-minute video, which needs the student.
 
 Real runs need a Linux machine with Docker (AutoDL containers cannot run Docker) and a GPU server; none was
-available to this workspace, which is why every agent is tested against fakes that enforce the course's rules.
+available to this workspace. The WSL2 run above covers the POSIX sandbox tests only, not the Docker or GPU parts.

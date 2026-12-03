@@ -35,8 +35,11 @@ for a in assignment3 assignment4 assignment5; do (cd $a/starter_code && python -
 ```
 
 On Windows PowerShell, run each suite from its own directory, or use the repository-level
-`./scripts/run-all-tests.ps1 -Only cs2680`. The offline suites are 79 passed and 7 skipped on this machine;
-the POSIX sandbox cases need a Linux Docker host, and the real GPU runs are still pending (`VERIFICATION.md`).
+`./scripts/run-all-tests.ps1 -Only cs2680`. The Windows run is 79 passed and 7 skipped; in WSL2 Ubuntu all
+six suites pass with **86 passed, 0 skipped**, including the seven POSIX sandbox cases. The exact steps are in
+[`infra/wsl/README.md`](infra/wsl/README.md). On a minimal Linux image, add a `python -> python3` shim: A3/A4's
+repository-memory test invokes `python` inside the sandbox. The Docker and GPU runs are still pending
+(`VERIFICATION.md`).
 
 Source: imported from <https://gitee.com/liu-xingyan04/harvard-cs2680> at commit `0ea8a33` (2026-12-03).
 Course handouts, assignment text and starter archives remain the copyright of their authors; they are linked from

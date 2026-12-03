@@ -57,7 +57,7 @@
 
 ## 另一条线：Harvard CS2680（2026-12-03）
 
-- [x] 五个项目导入 [harvard-cs2680/](harvard-cs2680/README.md)，79 个离线测试通过，7 个 POSIX 用例跳过
+- [x] 五个项目导入 [harvard-cs2680/](harvard-cs2680/README.md)：Windows 79 passed / 7 skipped，WSL2 Ubuntu 86 passed / 0 skipped（7 个 POSIX 全过，见 [WSL runbook](harvard-cs2680/infra/wsl/README.md)）
 - [ ] 真实 GPU / Docker 跑分：A2 的 25 个任务、A3 的 leaderboard set、A4 的 engine A/B、A5 的 Terminal-Bench 2.0
 
 ## 还没做的

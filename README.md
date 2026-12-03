@@ -167,7 +167,7 @@ GPTQ 在 7B 上第一次跑崩，报 `leading minor of order 18004 is not positi
 | [A4 madsServe](harvard-cs2680/assignment4/README.md) | 自己服务的 GPU 上同时跑 25 个任务，用 `/metrics` 找瓶颈 | 16 (+2) 和 4 |
 | [A5 madsStack](harvard-cs2680/assignment5/README.md) | 一个 harness 跑 Terminal-Bench 2.0 和 SWE-bench Pro | 16 (+3 POSIX) |
 
-技术判断和踩过的坑在 [docs/blog.md](harvard-cs2680/docs/blog.md)；真实运行需要的 GPU / Docker 两台机器在 [infra/README.md](harvard-cs2680/infra/README.md)。这五个项目是自学实现，不是课程提交；课程讲义、题面和 starter 的版权归课程作者，来源记在 [UPSTREAM.md](UPSTREAM.md)。离线测试 79 个通过、7 个 POSIX 用例跳过；真实 GPU / Docker 跑分还没做，见 [分线 VERIFICATION](harvard-cs2680/VERIFICATION.md)。
+技术判断和踩过的坑在 [docs/blog.md](harvard-cs2680/docs/blog.md)；真实运行需要的 GPU / Docker 两台机器在 [infra/README.md](harvard-cs2680/infra/README.md)。这五个项目是自学实现，不是课程提交；课程讲义、题面和 starter 的版权归课程作者，来源记在 [UPSTREAM.md](UPSTREAM.md)。Windows 上 79 通过、7 个 POSIX 用例跳过；WSL2 Ubuntu 上六个套件 86 个全过（7 个 POSIX 也过了），步骤见 [WSL runbook](harvard-cs2680/infra/wsl/README.md)。真实 GPU / Docker 跑分还没做，见 [分线 VERIFICATION](harvard-cs2680/VERIFICATION.md)。
 
 ## 面试材料
 

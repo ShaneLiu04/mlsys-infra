@@ -27,5 +27,7 @@ tools, scripts and lab implementations in this repository, including the
 self-study implementations and tests under harvard-cs2680/. Official course
 materials of Stanford CS149, Stanford CS229S, CMU 15-849 and Harvard CS2680
 (slides, handouts, assignment text, starter code) remain the copyright of their
-authors; they are linked, or mirrored read-only under assignments/ when
-available, with provenance in UPSTREAM.md.
+authors. The course-provided starter files kept under harvard-cs2680/ are
+included only as the base the self-study implementations and tests run on;
+other official materials are linked, or mirrored read-only under assignments/
+when available, with provenance in UPSTREAM.md.

@@ -58,7 +58,7 @@
 | 课程讲义、题面和 starter archive | 课程页面 | 未镜像；本仓库不再分发 `upstream/` |
 | 官方 assignments 仓库 | 课程私有，按课程权限访问 | 未镜像 |
 
-`harvard-cs2680/` 从 <https://gitee.com/liu-xingyan04/harvard-cs2680> 的 commit `0ea8a33` 导入。课程材料版权归课程作者；本仓库保留的是自学实现、测试和运行说明，五个项目的 README 里写明了和原作业的差异以及还没做的真实跑分。
+`harvard-cs2680/` 从 <https://gitee.com/liu-xingyan04/harvard-cs2680> 的 commit `0ea8a33` 导入。课程材料版权归课程作者；本仓库保留的是自学实现、测试和运行说明，课程提供的 starter 文件只作为这些实现和测试的基础。五个项目的 README 里写明了和原作业的差异以及还没做的真实跑分。
 
 ## 同步
 
